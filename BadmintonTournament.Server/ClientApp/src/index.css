@@ -1,1 +1,73 @@
 @import "tailwindcss";
+
+/* Sports-broadcast palette + typography. Centralised so any future tweak is
+ * one place: Tailwind utilities throughout the app pull from these vars
+ * (e.g. `bg-court`, `text-ink/60`, or the literal `bg-[var(--court)]` form).
+ *
+ * Values mirror the Node version's `FONT_STYLE` block in app.jsx. */
+:root {
+  --bg:         #0a0f0e;   /* near-black, faint green tint — page background */
+  --surface:    #141a18;   /* cards, panels */
+  --surface-2:  #1f2724;   /* elevated surfaces, table rows */
+  --ink:        #f5faf7;   /* primary text on dark */
+  --ink-muted:  #7a8983;   /* secondary text */
+  --court:      #0d8a4c;   /* BWF court green — brand emphasis surface */
+  --court-2:    #15a85d;   /* lighter court for hover/highlight */
+  --accent:     #d4ff3a;   /* electric lime — active / champion / pin */
+  --live:       #ff4d2e;   /* hot orange — live indicator / delete */
+  --border:     #2a322f;   /* subtle dark gray-green */
+}
+
+/* Tailwind v4 CSS-first theme config — the `--color-*` and `--font-*` keys
+ * here generate utility classes (bg-bg, text-court, font-display, etc.).
+ * `inline` keeps them as references, so changing :root values flows through. */
+@theme inline {
+  --color-bg:        var(--bg);
+  --color-surface:   var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink:       var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-court:     var(--court);
+  --color-court-2:   var(--court-2);
+  --color-accent:    var(--accent);
+  --color-live:      var(--live);
+  --color-border:    var(--border);
+
+  --font-display: 'Bebas Neue', 'Oswald', 'Impact', system-ui, sans-serif;
+  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Slight tracking on the display face — broadcast caps want a touch of air. */
+.font-display { letter-spacing: 0.01em; }
+.font-body    { font-feature-settings: 'cv11', 'ss01'; }
+.no-tap       { -webkit-tap-highlight-color: transparent; }
+
+/* Native <select> popup ignores parent text-color in Chromium on Windows
+ * when the surrounding theme is dark — non-hovered options render with the
+ * OS default colors and disappear. Force explicit colors here. */
+select option { background-color: var(--surface-2); color: var(--ink); }
+
+/* Faint white speckle for subtle texture on dark surfaces. */
+.grain {
+  background-image: radial-gradient(rgba(245, 250, 247, 0.025) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+/* Court-grid lines: barely-there bright lines on dark — broadcast feel. */
+.court-bg {
+  background-image:
+    linear-gradient(0deg, rgba(245, 250, 247, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 250, 247, 0.04) 1px, transparent 1px);
+  background-size: 96px 96px;
+}
+
+/* Soft glow underneath giant scoreboard digits. */
+.score-shadow { text-shadow: 0 4px 32px rgba(13, 138, 76, 0.35), 0 2px 0 rgba(0, 0, 0, 0.3); }
+
+.spin-slow { animation: spin 14s linear infinite; }
+@keyframes pop { 0% { transform: scale(0.92); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.pop { animation: pop 220ms cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes slideUp { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.slide-up { animation: slideUp 380ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
