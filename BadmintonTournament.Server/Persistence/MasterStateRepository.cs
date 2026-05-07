@@ -31,6 +31,8 @@ public sealed class MasterStateRepository
 
     public string MasterFilePath => Path.Combine(_resolvedOutputDir, _options.MasterFilename);
 
+    public string SqliteExportPath => Path.Combine(_resolvedOutputDir, _options.SqliteExportFilename);
+
     public string ResolvedOutputDirectory => _resolvedOutputDir;
 
     public PersistenceOptions Options => _options;
@@ -108,6 +110,23 @@ public sealed class MasterStateRepository
         };
         var text = JsonSerializer.Serialize(stamped, _jsonOptions);
         await AtomicWriteAsync(MasterFilePath, text, ct);
+
+        // Best-effort SQLite export — JSON is authoritative. A failed
+        // export is logged but does not propagate; the master file on
+        // disk is already current. The export rebuilds the entire DB
+        // from `stamped`, so the next successful write closes any
+        // intermediate gap left by an earlier failure.
+        if (_options.EnableSqliteExport)
+        {
+            try
+            {
+                await SqliteExporter.ExportAsync(stamped, SqliteExportPath, ct);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[SqliteExporter] export failed (JSON write was OK): {ex.GetType().Name}: {ex.Message}");
+            }
+        }
     }
 
     // The serialized read-mutate-write pipeline. Concurrent callers queue on

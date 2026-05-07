@@ -68,6 +68,69 @@ Then open `http://localhost:5120`. ASP.NET serves the React SPA from `wwwroot/` 
 
 The `BuildSpa` MSBuild target runs `npm install` and `npm run build` automatically during publish, so a fresh clone needs no extra steps beyond the `dotnet publish` command.
 
+## SQLite Export
+
+Every successful master-state write also regenerates a sibling SQLite file at `<outputDirectory>/badminton-export.db`. The JSON master is the source of truth; the SQLite file is a derived, read-only analytical view — wiped and rebuilt from scratch on each write inside a single transaction, then atomically swapped over the live file via a `<file>.tmp.<pid>.<ms>` rename. A failed export is logged but never fails the JSON write.
+
+It's intended for:
+
+- Wasp3D scenes that prefer SQL/ODBC binding over JSON polling.
+- Ad-hoc analytical queries (`sqlite3 badminton-export.db`).
+- Any external SQL tool that wants tournament results / standings / match history without parsing the master JSON.
+
+### Configuration
+
+`appsettings.json` → `Persistence`:
+
+```json
+{
+  "EnableSqliteExport": true,
+  "SqliteExportFilename": "badminton-export.db"
+}
+```
+
+Set `EnableSqliteExport: false` to skip the export entirely (no DB file is created).
+
+### Schema
+
+Denormalized for query, not for storage — match rows duplicate team labels and country codes so a scoreboard view binds in a single SELECT. SQLite 3 standard, no extensions.
+
+```
+Players(id PK, name, countryCode, countryName, photo, createdAt)
+  index countryCode
+
+Tournaments(id PK, name, type, format, status, teamCount,
+            championTeamId, championLabel,
+            createdAt, updatedAt, completedAt)
+
+Matches(id PK, tournamentId, tournamentName, stage, stageLabel,
+        groupId, round, slot,
+        teamAId, teamALabel, teamACountry,
+        teamBId, teamBLabel, teamBCountry,
+        gamesWonA, gamesWonB,
+        complete, winnerTeamId, winnerLabel,
+        servingPlayerId, servingTeamId,
+        createdAt, updatedAt, completedAt)
+  indexes tournamentId, complete, stage, winnerTeamId
+
+Games(matchId, gameIndex, scoreA, scoreB, winner)
+  PK (matchId, gameIndex), index matchId
+
+Teams(id, tournamentId, label, seed, country)
+  PK (id, tournamentId)
+
+TeamPlayers(teamId, playerId, playerName)
+  index teamId
+```
+
+`completedAt` is heuristic — the master state has no explicit completion timestamp, so we use `updatedAt` when `complete = 1` (matches) or `status = 'complete'` (tournaments), else `NULL`.
+
+`teamACountry` / `teamBCountry` / `Teams.country` are populated only when every player on the team shares the same country code (mirrors the team-flag logic the wasp views use); mixed-country teams emit `NULL`.
+
+### Treat as read-only
+
+The exporter overwrites the file on every write. Any external write to `badminton-export.db` is wiped on the next master-write. If you need to keep an extracted snapshot, copy the file out — don't write into it.
+
 ## What's intentionally not here yet
 
 - SignalR (added in a later commit).

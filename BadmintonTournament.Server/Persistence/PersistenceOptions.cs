@@ -9,6 +9,15 @@ public sealed class PersistenceOptions
     public string OutputDirectory { get; set; } = "./scoring-output";
     public string MasterFilename { get; set; } = "badminton.json";
     public bool PrettyPrint { get; set; } = true;
+
+    // Best-effort SQLite export of the master state. Regenerated on every
+    // successful JSON write. JSON is the source of truth; the SQLite file
+    // is a derived, read-only analytical view (Wasp3D ODBC scenes, ad-hoc
+    // SQL queries). A failed export is logged but does not fail the JSON
+    // write — set EnableSqliteExport = false to skip it entirely.
+    public bool EnableSqliteExport { get; set; } = true;
+    public string SqliteExportFilename { get; set; } = "badminton-export.db";
+
     public AssetsOptions Assets { get; set; } = new();
 
     public string ResolveOutputDirectory(string contentRoot)
