@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
-import { countryCode, expandCountryClient } from '../lib/countries';
+import { makeResolveContext, resolvePlayer } from '../lib/playerResolver';
 import {
   buildRoundRobin,
   DEFAULT_RULES,
@@ -96,45 +96,16 @@ export function SetupScreen({
     // Resolve player names to IDs (existing roster or create new). Country
     // and photo only attach to *new* players — to change an existing
     // player's flag/photo, edit them via the roster (or save them again).
-    const byName = new Map<string, Player>();
-    Object.values(roster).forEach((p) => byName.set(p.name.toLowerCase(), p));
-    const newPlayers: Player[] = [];
-    const updatedPlayers: Player[] = [];
-
-    const resolve = (rawName: string, country: string, photo: string): Player => {
-      const trimmed = rawName.trim();
-      const existing = byName.get(trimmed.toLowerCase());
-      if (existing) {
-        const patch: Partial<Player> = {};
-        if (country && country !== countryCode(existing.country)) patch.country = expandCountryClient(country);
-        if (photo && photo !== existing.photo) patch.photo = photo;
-        if (Object.keys(patch).length) {
-          const merged: Player = { ...existing, ...patch };
-          updatedPlayers.push(merged);
-          byName.set(trimmed.toLowerCase(), merged);
-          return merged;
-        }
-        return existing;
-      }
-      const id = `p_${uid()}`;
-      const created: Player = {
-        id,
-        name: trimmed,
-        country: expandCountryClient(country),
-        photo: photo || '',
-        createdAt: new Date().toISOString(),
-      };
-      newPlayers.push(created);
-      byName.set(trimmed.toLowerCase(), created);
-      return created;
-    };
+    // The resolver guards against same-name collisions inside this setup
+    // pass so two distinct teams never share a player record.
+    const ctx = makeResolveContext(roster);
 
     const tournamentId = `trn_${uid()}`;
     const now = Date.now();
 
     const teamObjs: WorkingTeam[] = teams.slice(0, teamCount).map((t, i) => {
-      const p1 = resolve(t.p1, t.p1Country, t.p1Photo);
-      const p2 = format === 'doubles' ? resolve(t.p2, t.p2Country, t.p2Photo) : null;
+      const p1 = resolvePlayer(ctx, t.p1, t.p1Country, t.p1Photo);
+      const p2 = format === 'doubles' ? resolvePlayer(ctx, t.p2, t.p2Country, t.p2Photo) : null;
       return {
         id: `tm_${uid()}`,
         seed: i + 1,
@@ -189,8 +160,8 @@ export function SetupScreen({
       updatedAt: now,
     };
 
-    await saveTournament(tournament, newPlayers);
-    await Promise.all(updatedPlayers.map((p) => savePlayer(p)));
+    await saveTournament(tournament, ctx.newPlayers);
+    await Promise.all(ctx.updatedPlayers.map((p) => savePlayer(p)));
     onCreated(tournament);
   };
 

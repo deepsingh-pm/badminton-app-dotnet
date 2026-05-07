@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
-import { countryCode, expandCountryClient } from '../lib/countries';
+import { makeResolveContext, resolvePlayer } from '../lib/playerResolver';
 import { DEFAULT_RULES } from '../lib/scoring';
 import { loadDefaults, loadPlayers, savePlayer, saveTournament } from '../lib/storage';
 import { uid } from '../lib/uid';
@@ -55,46 +55,18 @@ export function DayMatchSetupScreen({
       return;
     }
 
-    const byName = new Map<string, Player>();
-    Object.values(roster).forEach((p) => byName.set(p.name.toLowerCase(), p));
-    const newPlayers: Player[] = [];
-    const updatedPlayers: Player[] = [];
-
-    const resolve = (rawName: string, country: string, photo: string): Player => {
-      const trimmed = rawName.trim();
-      const existing = byName.get(trimmed.toLowerCase());
-      if (existing) {
-        const patch: Partial<Player> = {};
-        if (country && country !== countryCode(existing.country)) patch.country = expandCountryClient(country);
-        if (photo && photo !== existing.photo) patch.photo = photo;
-        if (Object.keys(patch).length) {
-          const merged: Player = { ...existing, ...patch };
-          updatedPlayers.push(merged);
-          byName.set(trimmed.toLowerCase(), merged);
-          return merged;
-        }
-        return existing;
-      }
-      const id = `p_${uid()}`;
-      const created: Player = {
-        id,
-        name: trimmed,
-        country: expandCountryClient(country),
-        photo: photo || '',
-        createdAt: new Date().toISOString(),
-      };
-      newPlayers.push(created);
-      byName.set(trimmed.toLowerCase(), created);
-      return created;
-    };
+    // Same usedIds-aware resolver SetupScreen uses — keeps two same-named
+    // operator inputs from collapsing into a single shared playerId on
+    // opposite sides of the match.
+    const ctx = makeResolveContext(roster);
 
     const tournamentId = `trn_${uid()}`;
     const now = Date.now();
 
-    const a1 = resolve(teamA.p1, teamA.p1Country, teamA.p1Photo);
-    const a2 = format === 'doubles' ? resolve(teamA.p2, teamA.p2Country, teamA.p2Photo) : null;
-    const b1 = resolve(teamB.p1, teamB.p1Country, teamB.p1Photo);
-    const b2 = format === 'doubles' ? resolve(teamB.p2, teamB.p2Country, teamB.p2Photo) : null;
+    const a1 = resolvePlayer(ctx, teamA.p1, teamA.p1Country, teamA.p1Photo);
+    const a2 = format === 'doubles' ? resolvePlayer(ctx, teamA.p2, teamA.p2Country, teamA.p2Photo) : null;
+    const b1 = resolvePlayer(ctx, teamB.p1, teamB.p1Country, teamB.p1Photo);
+    const b2 = format === 'doubles' ? resolvePlayer(ctx, teamB.p2, teamB.p2Country, teamB.p2Photo) : null;
 
     const aLabel = format === 'singles' ? a1.name : `${a1.name} / ${a2!.name}`;
     const bLabel = format === 'singles' ? b1.name : `${b1.name} / ${b2!.name}`;
@@ -150,8 +122,8 @@ export function DayMatchSetupScreen({
       updatedAt: now,
     };
 
-    await saveTournament(tournament, newPlayers);
-    await Promise.all(updatedPlayers.map((p) => savePlayer(p)));
+    await saveTournament(tournament, ctx.newPlayers);
+    await Promise.all(ctx.updatedPlayers.map((p) => savePlayer(p)));
     onCreated(tournament, matchId);
   };
 
