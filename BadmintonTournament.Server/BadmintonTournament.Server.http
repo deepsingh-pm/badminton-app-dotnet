@@ -1,0 +1,6 @@
+@BadmintonTournament.Server_HostAddress = http://localhost:5120
+
+GET {{BadmintonTournament.Server_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
