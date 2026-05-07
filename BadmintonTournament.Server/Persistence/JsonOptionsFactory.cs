@@ -17,6 +17,12 @@ public static class JsonOptionsFactory
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DictionaryKeyPolicy = null,
             WriteIndented = prettyPrint,
+            // Force LF unconditionally. The default is Environment.NewLine, which
+            // emits CRLF on Windows — Node's JSON.stringify always writes LF, so
+            // CRLF would break byte-equality with Node-produced files on every
+            // line. Harmless when prettyPrint=false (compact mode emits no
+            // newlines at all).
+            NewLine = "\n",
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
             // Match Node JSON.stringify — it does not escape non-ASCII; using
             // UnsafeRelaxedJsonEscaping keeps characters like ü in "Türkiye"

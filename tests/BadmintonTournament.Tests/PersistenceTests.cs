@@ -115,6 +115,34 @@ public class PersistenceTests
     }
 
     [Fact]
+    public async Task Persisted_file_uses_LF_line_endings_with_no_CR_bytes()
+    {
+        // Node's JSON.stringify always writes LF on every platform; .NET's
+        // default WriteIndented uses Environment.NewLine, which is CRLF on
+        // Windows. JsonOptionsFactory pins NewLine = "\n" — verify the
+        // bytes on disk match.
+        var dir = MakeTempDir();
+        var repo = BuildRepo(dir, prettyPrint: true);
+        // Seed enough state that the indented output has multiple lines.
+        var seeded = MasterStateRepository.EmptyState() with
+        {
+            Players = new Dictionary<string, Player>
+            {
+                ["p1"] = new Player("p1", "P1", new Country("IN", "India"), "", "2026-01-01T00:00:00.000Z"),
+                ["p2"] = new Player("p2", "P2", new Country("CN", "China"), "", "2026-01-01T00:00:00.000Z"),
+            }
+        };
+        await repo.WriteAsync(seeded);
+
+        var bytes = await File.ReadAllBytesAsync(repo.MasterFilePath);
+        var crCount = bytes.Count(b => b == (byte)'\r');
+        var lfCount = bytes.Count(b => b == (byte)'\n');
+
+        Assert.Equal(0, crCount);
+        Assert.True(lfCount > 0, "pretty-printed output must contain at least one line break");
+    }
+
+    [Fact]
     public void Migrates_v1_to_v3_with_node_parity()
     {
         AssertMigrationMatchesNodeFixture("v1.input.json", "v1.expected.json", isV1: true);
