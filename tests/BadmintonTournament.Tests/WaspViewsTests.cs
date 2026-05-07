@@ -135,7 +135,11 @@ public sealed class WaspViewsTests : IClassFixture<WaspViewsTests.SeededFactory>
     public async Task Mixed_country_doubles_team_has_empty_team_flagPath_but_per_player_paths()
     {
         // The seeded live match has teamB = two players from different
-        // countries (CN + JP) → mixed.
+        // countries (CN + JP) → mixed. Trimmed wasp payload exposes only
+        // {id, name, flagPath} per player, so we can't read country
+        // directly here. Instead we infer "mixed" from the team-level
+        // country/flagPath being empty AND the per-player flagPath
+        // strings differing (different country = different filename).
         var node = await GetJson("/api/wasp/current-match");
         Assert.Equal(SeededFactory.LiveMatchId, node["matchId"]!.GetValue<string>());
         var teamB = node["teamB"]!;
@@ -143,13 +147,43 @@ public sealed class WaspViewsTests : IClassFixture<WaspViewsTests.SeededFactory>
         Assert.Equal(2, teamB["players"]!.AsArray().Count);
         Assert.Equal("", teamB["flagPath"]!.GetValue<string>());
         Assert.Equal("", teamB["country"]!.GetValue<string>());
-        // The two player countries must differ — that's what makes it mixed.
-        var c1 = teamB["players"]![0]!["country"]!.GetValue<string>();
-        var c2 = teamB["players"]![1]!["country"]!.GetValue<string>();
-        Assert.NotEqual(c1, c2);
-        // Per-player flag paths still populated.
-        foreach (var p in teamB["players"]!.AsArray())
-            Assert.False(string.IsNullOrEmpty(p!["flagPath"]!.GetValue<string>()));
+
+        // The two player flagPaths must differ — that's the wire-side
+        // observable proof the team is mixed-country.
+        var p0Path = teamB["players"]![0]!["flagPath"]!.GetValue<string>();
+        var p1Path = teamB["players"]![1]!["flagPath"]!.GetValue<string>();
+        Assert.NotEqual(p0Path, p1Path);
+        Assert.False(string.IsNullOrEmpty(p0Path));
+        Assert.False(string.IsNullOrEmpty(p1Path));
+    }
+
+    [Fact]
+    public async Task Wasp_team_view_carries_only_the_canonical_fields_from_the_schema()
+    {
+        // Locks down the trimmed shape — countryName / flagURL / playersText
+        // were dropped, per-player got reduced to {id, name, flagPath}.
+        // Adding any field back here is a deliberate schema change that
+        // should fail this test until intentionally updated.
+        var node = await GetJson("/api/wasp/current-match");
+        var teamA = node["teamA"]!.AsObject();
+        Assert.Equal(
+            new[] { "label", "seed", "country", "flagPath", "players" },
+            teamA.Select(kv => kv.Key).ToArray());
+        var firstPlayer = teamA["players"]![0]!.AsObject();
+        Assert.Equal(
+            new[] { "id", "name", "flagPath" },
+            firstPlayer.Select(kv => kv.Key).ToArray());
+    }
+
+    [Fact]
+    public async Task Wasp_standings_row_carries_only_the_canonical_fields_from_the_schema()
+    {
+        var node = await GetJson($"/api/wasp/standings/{SeededFactory.GroupId}");
+        var firstRow = node["rows"]![0]!.AsObject();
+        Assert.Equal(
+            new[] { "rank", "teamLabel", "teamCountry", "teamFlagPath",
+                    "P", "W", "L", "GF", "GA", "GD", "PF", "PA", "PD" },
+            firstRow.Select(kv => kv.Key).ToArray());
     }
 
     [Fact]

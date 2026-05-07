@@ -1,12 +1,107 @@
 namespace BadmintonTournament.Server.Persistence;
 
-// Direct port of buildCurrentMatchView / buildUpcomingView /
-// buildBracketView / buildStandingsView / buildPlayerView and their
-// helpers (teamForView, expandPlayerForView, teamSharedCountry,
-// matchStatus, flagURL, flagPathFor) from server.js. Returns object so
-// each view can use whatever literal shape Node produces — abbreviated
-// table-row keys (P/W/L/GF/...) need to bypass camelCase, so those
-// rows are built as Dictionary<string, object?>.
+// Pre-baked Wasp3D scene payloads. Each view is a flat-ish, scene-bindable
+// JSON object — overlays poll these and bind the fields they need without
+// having to walk the master state. Trimmed in 2026-05 to drop fields that
+// were either duplicates (flagURL alongside flagPath) or trivially derivable
+// from another field in the same payload (countryName from country code via
+// the COUNTRY_NAMES table the Wasp3D side ships).
+//
+// ============================================================================
+// Canonical field schema
+// ============================================================================
+//
+// /api/wasp/current-match
+//   {
+//     exists, matchId, tournamentId, tournamentName, stage, stageLabel,
+//     status,                       // "live" | "scheduled" | "complete" | "none"
+//     teamA, teamB,                 // shape: TeamView (see below)
+//     game1, game2, game3,          // { scoreA, scoreB, winner }
+//     currentGameIndex, currentGameNumber,
+//     currentScoreA, currentScoreB,
+//     gamesWonA, gamesWonB,
+//     complete, winnerLabel, winnerSide,
+//     servingPlayerId, servingTeamId, servingPlayerName,
+//     updatedAt                     // ISO-8601 string of last write
+//   }
+//
+//   TeamView = {
+//     label, seed,
+//     country,                      // ISO-2 code (e.g. "IN") — empty when team is mixed-country
+//     flagPath,                     // wasp3d Windows file path; empty when mixed-country
+//     players: [ { id, name, flagPath } ]
+//   }
+//
+// /api/wasp/upcoming?limit=N
+//   {
+//     count, matches: [ {
+//       matchId, tournamentId, tournamentName, stage, stageLabel,
+//       teamALabel, teamACountry, teamAFlagPath, teamASeed,
+//       teamBLabel, teamBCountry, teamBFlagPath, teamBSeed,
+//     } ]
+//   }
+//
+// /api/wasp/bracket/{tournamentId}
+//   {
+//     tournamentId, tournamentName, status, hasKnockout,
+//     rounds: [ {
+//       roundCode, roundLabel,
+//       matches: [ {
+//         matchId, stageLabel, slot, status,
+//         teamALabel, teamACountry, teamAFlagPath, teamASeed,
+//         teamBLabel, teamBCountry, teamBFlagPath, teamBSeed,
+//         score,                          // "21-15, 18-21, 21-19"
+//         game1, game2, game3,            // { scoreA, scoreB }
+//         gamesWonA, gamesWonB,
+//         complete, winnerLabel, winnerSide,
+//       } ]
+//     } ]
+//   }
+//
+// /api/wasp/standings/{groupId}
+//   {
+//     groupId, groupName, tournamentId, tournamentName,
+//     rows: [ {
+//       rank, teamLabel, teamCountry, teamFlagPath,
+//       P, W, L, GF, GA, GD, PF, PA, PD
+//     } ]
+//   }
+//
+// /api/wasp/players/{playerId}
+//   {
+//     playerId, name, country, flagPath, photo,
+//     stats: { matchesPlayed, matchesWon, matchesLost, winRate,
+//              gamesWon, gamesLost, pointsScored, pointsConceded },
+//     recentMatches: [ {
+//       matchId, tournamentName, stageLabel,
+//       opponentLabel, opponentCountry, opponentFlagPath,
+//       result, score, completedAt,
+//     } ]
+//   }
+//
+// ============================================================================
+// What was dropped and why
+// ============================================================================
+//
+//   countryName fields           — derivable from country code via the
+//                                  COUNTRY_NAMES table that exists on the
+//                                  Wasp3D rendering side (mirrors
+//                                  Persistence/Countries.cs).
+//   flagURL fields               — duplicate of flagPath. Wasp3D scenes
+//                                  bind the flagPath (file:// path on the
+//                                  rendering machine), not the flagcdn.com
+//                                  URL. Web overlays that wanted the URL
+//                                  can compose it from country code.
+//   teamA/BPlayersText           — pre-joined "P1 / P2" string. Scenes
+//                                  that want this can read the players[]
+//                                  array and join client-side; scenes that
+//                                  bind individual player names already
+//                                  read players[i].name directly.
+//   per-player country / countryName / flagURL / photo (in current-match)
+//                                — flagPath stays on each player. country
+//                                  belongs at the team level (or empty for
+//                                  mixed-country); photo wasn't bound by
+//                                  any current scene.
 internal static class WaspViews
 {
     public static object BuildCurrentMatchView(MasterState state, FlagsOptions flags)
@@ -118,8 +213,8 @@ internal static class WaspViews
                     tournamentName = m.TournamentName ?? "",
                     stage = m.Stage,
                     stageLabel = m.StageLabel ?? "",
-                    teamALabel = a.Label, teamACountry = a.Country, teamACountryName = a.CountryName, teamAFlagURL = a.FlagURL, teamAPlayersText = a.PlayersText, teamASeed = a.Seed,
-                    teamBLabel = b.Label, teamBCountry = b.Country, teamBCountryName = b.CountryName, teamBFlagURL = b.FlagURL, teamBPlayersText = b.PlayersText, teamBSeed = b.Seed,
+                    teamALabel = a.Label, teamACountry = a.Country, teamAFlagPath = a.FlagPath, teamASeed = a.Seed,
+                    teamBLabel = b.Label, teamBCountry = b.Country, teamBFlagPath = b.FlagPath, teamBSeed = b.Seed,
                 };
             }).ToList(),
         };
@@ -154,8 +249,8 @@ internal static class WaspViews
                             stageLabel = m.StageLabel ?? "",
                             slot = m.Slot,
                             status = MatchStatus(m),
-                            teamALabel = a.Label, teamACountry = a.Country, teamACountryName = a.CountryName, teamAFlagURL = a.FlagURL, teamAPlayersText = a.PlayersText, teamASeed = a.Seed,
-                            teamBLabel = b.Label, teamBCountry = b.Country, teamBCountryName = b.CountryName, teamBFlagURL = b.FlagURL, teamBPlayersText = b.PlayersText, teamBSeed = b.Seed,
+                            teamALabel = a.Label, teamACountry = a.Country, teamAFlagPath = a.FlagPath, teamASeed = a.Seed,
+                            teamBLabel = b.Label, teamBCountry = b.Country, teamBFlagPath = b.FlagPath, teamBSeed = b.Seed,
                             score = MatchScoreText(m),
                             game1 = ScoreOnly(m, 0),
                             game2 = ScoreOnly(m, 1),
@@ -206,8 +301,6 @@ internal static class WaspViews
                 TeamId = tid,
                 TeamLabel = team?.Label ?? "TBD",
                 TeamCountry = shared?.Code ?? "",
-                TeamCountryName = shared?.Name ?? "",
-                TeamFlagURL = shared is null ? "" : FlagUrl(shared.Code),
                 TeamFlagPath = FlagPathFor(shared, flags),
             };
         }).ToList();
@@ -258,8 +351,6 @@ internal static class WaspViews
                 ["rank"] = i + 1,
                 ["teamLabel"] = r.TeamLabel,
                 ["teamCountry"] = r.TeamCountry,
-                ["teamCountryName"] = r.TeamCountryName,
-                ["teamFlagURL"] = r.TeamFlagURL,
                 ["teamFlagPath"] = r.TeamFlagPath,
                 ["P"] = r.Played,
                 ["W"] = r.Won,
@@ -314,7 +405,6 @@ internal static class WaspViews
                 StageLabel = m.StageLabel ?? "",
                 OpponentLabel = opp.Label,
                 OpponentCountry = opp.Country,
-                OpponentFlagURL = opp.FlagURL,
                 OpponentFlagPath = opp.FlagPath,
                 Result = wonThis ? "W" : "L",
                 Score = score,
@@ -330,8 +420,6 @@ internal static class WaspViews
             playerId = p.Id,
             name = p.Name,
             country = country?.Code ?? "",
-            countryName = country?.Name ?? "",
-            flagURL = country is null ? "" : FlagUrl(country.Code),
             flagPath = FlagPathFor(country, flags),
             photo = p.Photo ?? "",
             stats = new
@@ -353,7 +441,6 @@ internal static class WaspViews
                 stageLabel = r.StageLabel,
                 opponentLabel = r.OpponentLabel,
                 opponentCountry = r.OpponentCountry,
-                opponentFlagURL = r.OpponentFlagURL,
                 opponentFlagPath = r.OpponentFlagPath,
                 result = r.Result,
                 score = r.Score,
@@ -363,9 +450,6 @@ internal static class WaspViews
     }
 
     // --------------- helpers ---------------
-
-    public static string FlagUrl(string? code)
-        => string.IsNullOrEmpty(code) ? "" : $"https://flagcdn.com/w80/{code.ToLowerInvariant()}.png";
 
     public static string FlagPathFor(Country? country, FlagsOptions flags)
     {
@@ -406,11 +490,7 @@ internal static class WaspViews
         {
             Id = p.Id,
             Name = p.Name,
-            Country = p.Country?.Code ?? "",
-            CountryName = p.Country?.Name ?? "",
-            FlagURL = p.Country is null ? "" : FlagUrl(p.Country.Code),
             FlagPath = FlagPathFor(p.Country, flags),
-            Photo = p.Photo ?? "",
         }).ToList();
         var shared = TeamSharedCountry(team);
         return new TeamView
@@ -418,11 +498,8 @@ internal static class WaspViews
             Label = string.IsNullOrEmpty(team.Label) ? "TBD" : team.Label,
             Seed = team.Seed,
             Country = shared?.Code ?? "",
-            CountryName = shared?.Name ?? "",
-            FlagURL = shared is null ? "" : FlagUrl(shared.Code),
             FlagPath = FlagPathFor(shared, flags),
             Players = players,
-            PlayersText = string.Join(" / ", players.Select(p => p.Name)),
         };
     }
 
@@ -434,20 +511,13 @@ internal static class WaspViews
             label = v.Label,
             seed = v.Seed,
             country = v.Country,
-            countryName = v.CountryName,
-            flagURL = v.FlagURL,
             flagPath = v.FlagPath,
             players = v.Players.Select(p => new
             {
                 id = p.Id,
                 name = p.Name,
-                country = p.Country,
-                countryName = p.CountryName,
-                flagURL = p.FlagURL,
                 flagPath = p.FlagPath,
-                photo = p.Photo,
             }).ToList(),
-            playersText = v.PlayersText,
         };
     }
 
@@ -501,8 +571,6 @@ internal static class WaspViews
         public required string TeamId { get; init; }
         public required string TeamLabel { get; init; }
         public required string TeamCountry { get; init; }
-        public required string TeamCountryName { get; init; }
-        public required string TeamFlagURL { get; init; }
         public required string TeamFlagPath { get; init; }
         public int Played, Won, Lost, GamesFor, GamesAgainst, PointsFor, PointsAgainst;
     }
@@ -514,7 +582,6 @@ internal static class WaspViews
         public required string StageLabel { get; init; }
         public required string OpponentLabel { get; init; }
         public required string OpponentCountry { get; init; }
-        public required string OpponentFlagURL { get; init; }
         public required string OpponentFlagPath { get; init; }
         public required string Result { get; init; }
         public required string Score { get; init; }
@@ -526,22 +593,16 @@ internal static class WaspViews
         public required string Label { get; init; }
         public required int? Seed { get; init; }
         public required string Country { get; init; }
-        public required string CountryName { get; init; }
-        public required string FlagURL { get; init; }
         public required string FlagPath { get; init; }
         public required List<TeamPlayerView> Players { get; init; }
-        public required string PlayersText { get; init; }
 
         public static readonly TeamView Tbd = new()
         {
             Label = "TBD",
             Seed = null,
             Country = "",
-            CountryName = "",
-            FlagURL = "",
             FlagPath = "",
             Players = new List<TeamPlayerView>(),
-            PlayersText = "",
         };
     }
 
@@ -549,10 +610,6 @@ internal static class WaspViews
     {
         public required string Id { get; init; }
         public required string Name { get; init; }
-        public required string Country { get; init; }
-        public required string CountryName { get; init; }
-        public required string FlagURL { get; init; }
         public required string FlagPath { get; init; }
-        public required string Photo { get; init; }
     }
 }

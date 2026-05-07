@@ -247,25 +247,23 @@ export interface WaspViewGame {
   winner: GameWinner;
 }
 
+// Trimmed wasp view shapes — see WaspViews.cs canonical schema header.
+// flagPath is the wasp3d Windows file path; country is the ISO-2 code.
+// countryName/flagURL/playersText/photo were dropped because they were
+// either duplicates of flagPath or trivially derivable from another field.
+
 export interface WaspViewPlayer {
   id: string;
   name: string;
-  country: string;
-  countryName: string;
-  flagURL: string;
   flagPath: string;
-  photo: string;
 }
 
 export interface WaspViewTeam {
   label: string;
   seed: number | null;
-  country: string;
-  countryName: string;
-  flagURL: string;
-  flagPath: string;
+  country: string;       // ISO-2 code, "" when team is mixed-country
+  flagPath: string;      // "" when team is mixed-country
   players: WaspViewPlayer[];
-  playersText: string;
 }
 
 export type WaspMatchStatus = 'live' | 'complete' | 'scheduled' | 'none' | 'unknown';
@@ -308,15 +306,11 @@ export interface WaspUpcomingMatch {
   stageLabel: string;
   teamALabel: string;
   teamACountry: string;
-  teamACountryName: string;
-  teamAFlagURL: string;
-  teamAPlayersText: string;
+  teamAFlagPath: string;
   teamASeed: number | null;
   teamBLabel: string;
   teamBCountry: string;
-  teamBCountryName: string;
-  teamBFlagURL: string;
-  teamBPlayersText: string;
+  teamBFlagPath: string;
   teamBSeed: number | null;
 }
 
@@ -332,15 +326,11 @@ export interface WaspBracketMatch {
   status: WaspMatchStatus;
   teamALabel: string;
   teamACountry: string;
-  teamACountryName: string;
-  teamAFlagURL: string;
-  teamAPlayersText: string;
+  teamAFlagPath: string;
   teamASeed: number | null;
   teamBLabel: string;
   teamBCountry: string;
-  teamBCountryName: string;
-  teamBFlagURL: string;
-  teamBPlayersText: string;
+  teamBFlagPath: string;
   teamBSeed: number | null;
   score: string;
   game1: { scoreA: number; scoreB: number };
@@ -373,8 +363,6 @@ export interface WaspStandingsRow {
   rank: number;
   teamLabel: string;
   teamCountry: string;
-  teamCountryName: string;
-  teamFlagURL: string;
   teamFlagPath: string;
   P: number;
   W: number;
@@ -401,7 +389,6 @@ export interface WaspPlayerRecentMatch {
   stageLabel: string;
   opponentLabel: string;
   opponentCountry: string;
-  opponentFlagURL: string;
   opponentFlagPath: string;
   result: 'W' | 'L';
   score: string;
@@ -412,8 +399,6 @@ export interface WaspPlayer {
   playerId: string;
   name: string;
   country: string;
-  countryName: string;
-  flagURL: string;
   flagPath: string;
   photo: string;
   stats: {
