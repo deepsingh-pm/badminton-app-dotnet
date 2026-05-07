@@ -1,0 +1,387 @@
+import { ArrowRight, Award, ChevronLeft, Crown, Download, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Avatar } from '../components/Avatar';
+import { Flag } from '../components/Flag';
+import { countryCode } from '../lib/countries';
+import { exportTournament } from '../lib/export';
+import type { WorkingTeam, WorkingTournament } from '../lib/pack';
+import { computeMatchState, gameWinner, ROUND_LABELS } from '../lib/scoring';
+import { saveTournament, tournamentFromState } from '../lib/storage';
+import type { MasterState, Player } from '../types';
+
+interface Props {
+  tournamentId: string;
+  matchId: string;
+  state: MasterState | null;
+  onBack: () => void;
+}
+
+export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
+  // Local mirror so taps feel instant. We persist (await save) before
+  // committing the local state — same as Node — but the SignalR refetch
+  // that follows reuses the "fresher local wins" guard so a slow round-trip
+  // never overwrites a more-recent local update.
+  const [tournament, setTournament] = useState<WorkingTournament | null>(null);
+
+  useEffect(() => {
+    if (!state) return;
+    const t = tournamentFromState(state, tournamentId);
+    if (!t) return;
+    setTournament((prev) => {
+      if (prev && prev.updatedAt && t.updatedAt && t.updatedAt < prev.updatedAt) return prev;
+      return t;
+    });
+  }, [state, tournamentId]);
+
+  const persist = async (updated: WorkingTournament) => {
+    // For day matches, derive status from match completion.
+    if (updated.type === 'dayMatch') {
+      const m = Object.values(updated.matches)[0];
+      const ms = computeMatchState(m.games, updated.rules);
+      if (ms.complete) {
+        updated.status = 'complete';
+        updated.championId = ms.winner === 'A' ? m.teamA : m.teamB;
+      } else {
+        updated.status = 'live';
+        updated.championId = null;
+      }
+    }
+    await saveTournament(updated);
+    setTournament(updated);
+  };
+
+  if (!tournament) {
+    return <div className="max-w-5xl mx-auto px-6 py-16 font-mono text-sm text-ink-muted">Loading…</div>;
+  }
+
+  const match = tournament.matches[matchId];
+  if (!match) {
+    return <div className="max-w-5xl mx-auto px-6 py-16 font-mono text-sm text-ink-muted">Match not found.</div>;
+  }
+  const teamA = tournament.teams.find((x) => x.id === match.teamA);
+  const teamB = tournament.teams.find((x) => x.id === match.teamB);
+
+  const ms = computeMatchState(match.games, tournament.rules);
+  const lastIdx = match.games.length - 1;
+  const lastGame = match.games[lastIdx];
+  const lastGameWinnerSide = gameWinner(lastGame.scoreA, lastGame.scoreB, tournament.rules);
+  const awaitingNextGame = !ms.complete && lastGameWinnerSide !== null;
+  const currentGameIdx = ms.complete ? lastIdx : ms.lastCompleteIdx + 1;
+  const currentGame = match.games[currentGameIdx] || { scoreA: 0, scoreB: 0 };
+  const currentGameWinner = gameWinner(currentGame.scoreA, currentGame.scoreB, tournament.rules);
+
+  const addPoint = async (side: 'A' | 'B') => {
+    if (ms.complete) return;
+    if (currentGameWinner) return;
+    if (awaitingNextGame) return;
+    const games = match.games.map((g, i) => {
+      if (i !== currentGameIdx) return g;
+      return side === 'A' ? { ...g, scoreA: g.scoreA + 1 } : { ...g, scoreB: g.scoreB + 1 };
+    });
+    const updated: WorkingTournament = {
+      ...tournament,
+      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      updatedAt: Date.now(),
+    };
+    await persist(updated);
+  };
+
+  const undoPoint = async () => {
+    let games = [...match.games];
+    for (let i = games.length - 1; i >= 0; i--) {
+      if (games[i].scoreA + games[i].scoreB > 0) {
+        if (games[i].scoreA >= games[i].scoreB) {
+          games[i] = { ...games[i], scoreA: Math.max(0, games[i].scoreA - 1) };
+        } else {
+          games[i] = { ...games[i], scoreB: Math.max(0, games[i].scoreB - 1) };
+        }
+        // If we're on a game that was just empty (added by next-game), drop it.
+        if (i === games.length - 1 && i > 0 && games[i].scoreA === 0 && games[i].scoreB === 0) {
+          games = games.slice(0, -1);
+        }
+        break;
+      }
+    }
+    const updated: WorkingTournament = {
+      ...tournament,
+      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      updatedAt: Date.now(),
+    };
+    await persist(updated);
+  };
+
+  const startNextGame = async () => {
+    if (ms.complete) return;
+    if (!awaitingNextGame && !currentGameWinner) return;
+    const games = [...match.games, { scoreA: 0, scoreB: 0 }];
+    const updated: WorkingTournament = {
+      ...tournament,
+      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      updatedAt: Date.now(),
+    };
+    await persist(updated);
+  };
+
+  const liveMs = computeMatchState(match.games, tournament.rules);
+  const aLeading = currentGame.scoreA > currentGame.scoreB;
+  const bLeading = currentGame.scoreB > currentGame.scoreA;
+
+  const gamePips = match.games.map((g, i) => {
+    const w = gameWinner(g.scoreA, g.scoreB, tournament.rules);
+    return { idx: i, w, scoreA: g.scoreA, scoreB: g.scoreB, isCurrent: i === currentGameIdx };
+  });
+
+  const stageLabel =
+    tournament.type === 'dayMatch'
+      ? 'Quick Match'
+      : match.stage === 'group'
+        ? `Group · ${tournament.groups.find((g) => g.id === match.groupId)?.name || ''}`
+        : ROUND_LABELS[match.round || ''] || '';
+
+  return (
+    <div className="h-screen overflow-hidden flex flex-col court-bg">
+      {/* Top bar */}
+      <div className="shrink-0 border-b-2 border-ink px-5 md:px-10 py-3 md:py-4 flex items-center justify-between gap-2 bg-bg">
+        <button onClick={onBack} className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live">
+          <ChevronLeft className="w-4 h-4" /> Back
+        </button>
+        <div className="font-mono text-[10px] md:text-xs uppercase tracking-[0.25em] text-ink-muted hidden sm:block truncate">
+          {stageLabel}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportTournament(tournament)}
+            className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live"
+            title="Download JSON"
+          >
+            <Download className="w-4 h-4" /> <span className="hidden sm:inline">JSON</span>
+          </button>
+          <button
+            onClick={undoPoint}
+            className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live"
+            title="Undo last point"
+          >
+            <RotateCcw className="w-4 h-4" /> <span className="hidden sm:inline">Undo</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Game pips */}
+      <div className="shrink-0 px-5 md:px-10 pt-3 md:pt-4 flex justify-center">
+        <div className="inline-flex border-2 border-ink">
+          {[0, 1, 2].map((i) => {
+            const g = gamePips[i];
+            return (
+              <div
+                key={i}
+                className={`px-3 md:px-4 py-2 font-mono text-xs md:text-sm font-bold flex items-center gap-2 min-w-[70px] md:min-w-[88px] justify-center ${
+                  i < 2 ? 'border-r-2 border-ink' : ''
+                } ${g?.isCurrent && !liveMs.complete ? 'bg-court text-ink' : ''} ${g?.w ? 'bg-bg' : ''}`}
+              >
+                <span className="text-[10px] uppercase tracking-widest opacity-70">G{i + 1}</span>
+                <span>{g ? `${g.scoreA}–${g.scoreB}` : '—'}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Players */}
+      <div className="shrink-0 px-5 md:px-10 mt-3 md:mt-4 grid grid-cols-2 gap-3 md:gap-6">
+        <PlayerStrip team={teamA} roster={tournament.roster} label="Side A" side="A" gamesWon={liveMs.aWins} />
+        <PlayerStrip team={teamB} roster={tournament.roster} label="Side B" side="B" gamesWon={liveMs.bWins} />
+      </div>
+
+      {/* Scores — fills remaining viewport height */}
+      <div className="flex-1 min-h-0 flex items-stretch px-3 md:px-10 my-2 relative">
+        <div className="grid grid-cols-2 gap-2 md:gap-4 w-full h-full">
+          <ScoreSide
+            score={currentGame.scoreA}
+            leading={aLeading}
+            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame}
+            onTap={() => addPoint('A')}
+            isWinner={currentGameWinner === 'A'}
+          />
+          <ScoreSide
+            score={currentGame.scoreB}
+            leading={bLeading}
+            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame}
+            onTap={() => addPoint('B')}
+            isWinner={currentGameWinner === 'B'}
+          />
+        </div>
+        <div className="pointer-events-none absolute inset-y-4 left-1/2 -translate-x-1/2 hidden md:flex items-center">
+          <div
+            className="bg-court text-ink font-mono text-[9px] uppercase tracking-[0.3em] font-bold px-1.5 py-1"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            NET
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom action bar */}
+      <div className="shrink-0 border-t-2 border-ink px-5 md:px-10 py-3 md:py-4">
+        {liveMs.complete ? (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Crown className="w-5 h-5" />
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">Match Complete</div>
+                <div className="font-display text-lg md:text-xl font-semibold">
+                  {(liveMs.winner === 'A' ? teamA : teamB)?.label} won {liveMs.aWins}–{liveMs.bWins}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={onBack}
+              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2"
+            >
+              Done <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : awaitingNextGame ? (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">
+                Game {lastIdx + 1} Won
+              </div>
+              <div className="font-display text-lg md:text-xl font-semibold">
+                {(lastGameWinnerSide === 'A' ? teamA : teamB)?.label} · {lastGame.scoreA}–{lastGame.scoreB}
+              </div>
+            </div>
+            <button
+              onClick={startNextGame}
+              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2"
+            >
+              Start Game {lastIdx + 2} <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : currentGameWinner ? (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">
+                Game {currentGameIdx + 1} Won
+              </div>
+              <div className="font-display text-lg md:text-xl font-semibold">
+                {(currentGameWinner === 'A' ? teamA : teamB)?.label} · {currentGame.scoreA}–{currentGame.scoreB}
+              </div>
+            </div>
+            <button
+              onClick={startNextGame}
+              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2"
+            >
+              Start Game {currentGameIdx + 2} <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">
+            <span>Tap a side to add a point · 21pts · 2pt lead · cap 30</span>
+            <span>{currentGame.scoreA + currentGame.scoreB} rallies</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlayerStrip({
+  team,
+  roster,
+  label,
+  side,
+  gamesWon,
+}: {
+  team: WorkingTeam | undefined;
+  roster: Record<string, Player> | undefined;
+  label: string;
+  side: 'A' | 'B';
+  gamesWon: number;
+}) {
+  const ids = team?.playerIds || [];
+  const players = ids.map((id, i) => {
+    const p = roster?.[id];
+    if (p) return p;
+    return { id, name: team?.players?.[i] || 'Player', country: null, photo: '', createdAt: null } as Player;
+  });
+  const isA = side === 'A';
+  const itemAlign = isA ? 'md:items-end' : 'md:items-start';
+  const flexAlign = isA ? 'md:justify-end' : 'md:justify-start';
+  const textAlign = isA ? 'md:text-right' : 'md:text-left';
+  return (
+    <div className={`flex flex-col items-center ${itemAlign} gap-2`}>
+      <div className={`flex items-center gap-2 ${flexAlign}`}>
+        {players.map((p, i) => (
+          <Avatar key={p.id || i} photo={p.photo} name={p.name} size={56} />
+        ))}
+      </div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">{label}</div>
+      <div className={`font-display text-xl md:text-3xl font-semibold leading-tight break-words text-center ${textAlign}`}>
+        {team?.label}
+      </div>
+      {players.some((p) => countryCode(p.country)) && (
+        <div className={`flex items-center gap-2 flex-wrap justify-center ${flexAlign}`}>
+          {players.map((p, i) => {
+            const code = countryCode(p.country);
+            if (!code) return null;
+            return (
+              <span key={p.id || i} className="inline-flex items-center gap-1.5">
+                <Flag code={code} size={20} />
+                <span className="font-mono text-[10px] uppercase tracking-widest text-ink-muted">{code}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {gamesWon > 0 && (
+        <div className="font-mono text-[10px] uppercase tracking-widest text-ink">Games won · {gamesWon}</div>
+      )}
+    </div>
+  );
+}
+
+function ScoreSide({
+  score,
+  leading,
+  disabled,
+  onTap,
+  isWinner,
+}: {
+  score: number;
+  leading: boolean;
+  disabled: boolean;
+  onTap: () => void;
+  isWinner: boolean;
+}) {
+  return (
+    <button
+      onClick={onTap}
+      disabled={disabled}
+      className={`relative w-full h-full flex items-center justify-center transition-colors border-2 border-ink ${
+        disabled ? 'cursor-default' : 'active:bg-accent active:text-bg hover:bg-court hover:text-ink'
+      } ${
+        isWinner ? 'bg-accent text-bg' : leading ? 'bg-surface-2 text-ink' : 'bg-bg text-ink'
+      }`}
+    >
+      <div key={score} className="pop">
+        {/* Numerals scale with the score area's viewport-height share so the
+         * scoreboard never pushes the page taller than 100vh. clamp() guards
+         * tiny + huge viewports. */}
+        <div className="font-display tabular-nums leading-none score-shadow text-[clamp(72px,32vh,260px)]">
+          {score}
+        </div>
+      </div>
+      {!disabled && (
+        <div className="absolute bottom-2 md:bottom-4 left-0 right-0 text-center font-mono text-[9px] md:text-[10px] uppercase tracking-[0.3em] opacity-50">
+          Tap to score +1
+        </div>
+      )}
+      {isWinner && (
+        <div className="absolute top-2 md:top-4 left-0 right-0 text-center font-mono text-[10px] md:text-xs uppercase tracking-[0.3em] font-bold flex items-center justify-center gap-1">
+          <Award className="w-3.5 h-3.5" /> Game
+        </div>
+      )}
+    </button>
+  );
+}
+
