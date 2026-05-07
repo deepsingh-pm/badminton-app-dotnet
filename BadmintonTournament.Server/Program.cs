@@ -1,4 +1,6 @@
+using System.Text.Json;
 using BadmintonTournament.Server.Persistence;
+using BadmintonTournament.Server.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -6,6 +8,13 @@ builder.Services.AddOpenApi();
 
 builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
 builder.Services.AddSingleton<MasterStateRepository>();
+
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+{
+    // Match Express's res.json camelCase output — Live, Rules, etc. all use
+    // PascalCase property names in C# but ship as camelCase on the wire.
+    options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+});
 
 if (builder.Environment.IsDevelopment())
 {
@@ -22,6 +31,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapStateApi();
+app.MapHub<EventsHub>("/hubs/events");
 
 if (app.Environment.IsDevelopment())
 {
@@ -35,7 +45,7 @@ else if (app.Environment.IsProduction())
     app.UseStaticFiles();
     app.MapFallbackToFile("index.html");
 }
-// Other environments (Testing): API endpoints only — no SPA hosting, no proxy.
+// Other environments (Testing): API + Hub endpoints only.
 
 app.Run();
 

@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BadmintonTournament.Server.Realtime;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 
 namespace BadmintonTournament.Server.Persistence;
 
@@ -79,7 +81,7 @@ public static class StateApiEndpoints
         }, repo.HttpJsonOptions);
     }
 
-    private static async Task<IResult> PutTournament(string id, JsonNode? body, MasterStateRepository repo, CancellationToken ct)
+    private static async Task<IResult> PutTournament(string id, JsonNode? body, MasterStateRepository repo, IHubContext<EventsHub> hub, CancellationToken ct)
     {
         if (!IdValidation.IsValid(id)) return InvalidId();
         if (body is null) return InvalidBody();
@@ -94,8 +96,14 @@ public static class StateApiEndpoints
         var matchesNode = body["matches"]?.AsObject();
         var newPlayersNode = body["newPlayers"]?.AsArray();
 
-        await repo.WithLockAsync<object?>(async state =>
+        // Capture current-match before/after so we only broadcast `live` if it
+        // actually changed. WriteAsync re-runs ComputeLive on the persisted
+        // state, so computing it here on the same normalized input gives the
+        // same value the disk file ends up with.
+        string? oldCurrent = null;
+        var newLive = await repo.WithLockAsync<Live>(async state =>
         {
+            oldCurrent = state.Live.CurrentMatchId;
             // Merge new players. Existing entries win — only fill in roster gaps.
             var players = new Dictionary<string, Player>(state.Players);
             if (newPlayersNode is not null)
@@ -170,19 +178,27 @@ public static class StateApiEndpoints
                 Groups = groups,
                 Matches = matches,
             };
-            return (next, (object?)null);
+            var normalized = MasterStateRepository.NormalizePlayers(next);
+            return (next, MasterStateRepository.ComputeLive(normalized));
         }, ct);
+
+        // Match Node ordering: live first (when changed), then tournament.
+        if (oldCurrent != newLive.CurrentMatchId)
+            await hub.Clients.All.SendAsync("live", newLive, ct);
+        await hub.Clients.All.SendAsync("tournament", new { id, updatedAt = repo.Clock() }, ct);
 
         return Results.Json(new { ok = true });
     }
 
-    private static async Task<IResult> DeleteTournament(string id, MasterStateRepository repo, CancellationToken ct)
+    private static async Task<IResult> DeleteTournament(string id, MasterStateRepository repo, IHubContext<EventsHub> hub, CancellationToken ct)
     {
         if (!IdValidation.IsValid(id)) return InvalidId();
 
-        await repo.WithLockAsync<object?>(async state =>
+        string? oldCurrent = null;
+        var newLive = await repo.WithLockAsync<Live>(async state =>
         {
             await Task.CompletedTask;
+            oldCurrent = state.Live.CurrentMatchId;
             var tournaments = new Dictionary<string, Tournament>(state.Tournaments);
             tournaments.Remove(id);
 
@@ -201,13 +217,18 @@ public static class StateApiEndpoints
                 Groups = groups,
                 Matches = matches,
             };
-            return (next, (object?)null);
+            var normalized = MasterStateRepository.NormalizePlayers(next);
+            return (next, MasterStateRepository.ComputeLive(normalized));
         }, ct);
+
+        if (oldCurrent != newLive.CurrentMatchId)
+            await hub.Clients.All.SendAsync("live", newLive, ct);
+        await hub.Clients.All.SendAsync("deleted", new { id }, ct);
 
         return Results.Json(new { ok = true });
     }
 
-    private static async Task<IResult> PutPlayer(string id, PlayerInput? body, MasterStateRepository repo, CancellationToken ct)
+    private static async Task<IResult> PutPlayer(string id, PlayerInput? body, MasterStateRepository repo, IHubContext<EventsHub> hub, CancellationToken ct)
     {
         if (!IdValidation.IsValid(id)) return InvalidId();
         if (body is null || string.IsNullOrEmpty(body.Name)) return InvalidBody();
@@ -230,10 +251,11 @@ public static class StateApiEndpoints
             return (state with { Players = players }, (object?)null);
         }, ct);
 
+        await hub.Clients.All.SendAsync("player", new { id }, ct);
         return Results.Json(new { ok = true });
     }
 
-    private static async Task<IResult> DeletePlayer(string id, MasterStateRepository repo, CancellationToken ct)
+    private static async Task<IResult> DeletePlayer(string id, MasterStateRepository repo, IHubContext<EventsHub> hub, CancellationToken ct)
     {
         if (!IdValidation.IsValid(id)) return InvalidId();
 
@@ -245,10 +267,11 @@ public static class StateApiEndpoints
             return (state with { Players = players }, (object?)null);
         }, ct);
 
+        await hub.Clients.All.SendAsync("player", new { id, deleted = true }, ct);
         return Results.Json(new { ok = true });
     }
 
-    private static async Task<IResult> PutMetaDefaults(Rules? body, MasterStateRepository repo, CancellationToken ct)
+    private static async Task<IResult> PutMetaDefaults(Rules? body, MasterStateRepository repo, IHubContext<EventsHub> hub, CancellationToken ct)
     {
         var err = MatchPrecompute.ValidateRules(body);
         if (err is not null) return Results.Json(new { error = err }, statusCode: 400);
@@ -261,6 +284,7 @@ public static class StateApiEndpoints
             return (state with { Meta = meta }, (object?)null);
         }, ct);
 
+        await hub.Clients.All.SendAsync("meta", new { defaults = rules }, ct);
         return Results.Json(new { ok = true, defaults = rules }, repo.HttpJsonOptions);
     }
 
