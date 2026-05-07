@@ -26,7 +26,10 @@ public sealed class AssetsOptions
 
 public sealed class FlagsOptions
 {
-    public string Wasp3DPath { get; set; } = @"X:\Wasp3D\Textures\Flags";
+    // Property name is "Wasp3dPath" (lowercase d) so JsonNamingPolicy.CamelCase
+    // produces the wire format "wasp3dPath" — Node config.json uses that exact
+    // casing, and the parity contract preserves it.
+    public string Wasp3dPath { get; set; } = @"X:\Wasp3D\Textures\Flags";
     public string FilenameKey { get; set; } = "name";
     public string Extension { get; set; } = "png";
 }

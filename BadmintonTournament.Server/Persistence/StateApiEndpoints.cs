@@ -22,6 +22,14 @@ public static class StateApiEndpoints
         app.MapPut("/api/player/{id}", PutPlayer);
         app.MapDelete("/api/player/{id}", DeletePlayer);
         app.MapPut("/api/meta/defaults", PutMetaDefaults);
+
+        // Wasp3D pre-baked scene views — read-only, derived per-request from
+        // master state. No WithLockAsync; just ReadAsync.
+        app.MapGet("/api/wasp/current-match", WaspCurrentMatch);
+        app.MapGet("/api/wasp/upcoming", WaspUpcoming);
+        app.MapGet("/api/wasp/bracket/{tournamentId}", WaspBracket);
+        app.MapGet("/api/wasp/standings/{groupId}", WaspStandings);
+        app.MapGet("/api/wasp/players/{playerId}", WaspPlayer);
         return app;
     }
 
@@ -254,6 +262,58 @@ public static class StateApiEndpoints
         }, ct);
 
         return Results.Json(new { ok = true, defaults = rules }, repo.HttpJsonOptions);
+    }
+
+    // --------------- wasp handlers ---------------
+
+    private static async Task<IResult> WaspCurrentMatch(MasterStateRepository repo, CancellationToken ct)
+    {
+        var state = await repo.ReadAsync(ct);
+        var view = WaspViews.BuildCurrentMatchView(state, repo.Options.Assets.Flags);
+        return Results.Json(view, repo.HttpJsonOptions);
+    }
+
+    private static async Task<IResult> WaspUpcoming(MasterStateRepository repo, HttpRequest request, CancellationToken ct)
+    {
+        // Mirrors `Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 5))`.
+        var raw = request.Query["limit"].ToString();
+        var limit = 5;
+        if (!string.IsNullOrEmpty(raw) && int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        {
+            limit = parsed;
+        }
+        limit = Math.Min(20, Math.Max(1, limit));
+
+        var state = await repo.ReadAsync(ct);
+        var view = WaspViews.BuildUpcomingView(state, limit, repo.Options.Assets.Flags);
+        return Results.Json(view, repo.HttpJsonOptions);
+    }
+
+    private static async Task<IResult> WaspBracket(string tournamentId, MasterStateRepository repo, CancellationToken ct)
+    {
+        if (!IdValidation.IsValid(tournamentId)) return InvalidId();
+        var state = await repo.ReadAsync(ct);
+        var view = WaspViews.BuildBracketView(state, tournamentId, repo.Options.Assets.Flags);
+        if (view is null) return NotFound();
+        return Results.Json(view, repo.HttpJsonOptions);
+    }
+
+    private static async Task<IResult> WaspStandings(string groupId, MasterStateRepository repo, CancellationToken ct)
+    {
+        if (!IdValidation.IsValid(groupId)) return InvalidId();
+        var state = await repo.ReadAsync(ct);
+        var view = WaspViews.BuildStandingsView(state, groupId, repo.Options.Assets.Flags);
+        if (view is null) return NotFound();
+        return Results.Json(view, repo.HttpJsonOptions);
+    }
+
+    private static async Task<IResult> WaspPlayer(string playerId, MasterStateRepository repo, CancellationToken ct)
+    {
+        if (!IdValidation.IsValid(playerId)) return InvalidId();
+        var state = await repo.ReadAsync(ct);
+        var view = WaspViews.BuildPlayerView(state, playerId, repo.Options.Assets.Flags);
+        if (view is null) return NotFound();
+        return Results.Json(view, repo.HttpJsonOptions);
     }
 
     // --------------- helpers ---------------
