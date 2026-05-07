@@ -31,7 +31,15 @@ public sealed class MasterStateRepository
 
     public string MasterFilePath => Path.Combine(_resolvedOutputDir, _options.MasterFilename);
 
+    public string ResolvedOutputDirectory => _resolvedOutputDir;
+
+    public PersistenceOptions Options => _options;
+
+    public Func<long> Clock => _nowMs;
+
     public JsonSerializerOptions JsonOptions => _jsonOptions;
+
+    public JsonSerializerOptions HttpJsonOptions { get; } = JsonOptionsFactory.CreateForHttp();
 
     public static MasterState EmptyState() => new(
         Meta: new Meta(3, null, MatchPrecompute.DefaultRules),

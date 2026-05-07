@@ -26,4 +26,9 @@ public static class JsonOptionsFactory
         options.Converters.Add(new CountryJsonConverter());
         return options;
     }
+
+    // HTTP responses are always compact for parity with Express's res.json,
+    // independent of the on-disk PrettyPrint setting. Same converter set so
+    // Country still serializes as the canonical { code, name } object.
+    public static JsonSerializerOptions CreateForHttp() => Create(prettyPrint: false);
 }

@@ -21,11 +21,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
-app.MapGet("/api/state", async (MasterStateRepository repo, CancellationToken ct) =>
-{
-    var state = await repo.ReadAsync(ct);
-    return Results.Json(state, repo.JsonOptions);
-});
+app.MapStateApi();
 
 if (app.Environment.IsDevelopment())
 {
@@ -33,11 +29,14 @@ if (app.Environment.IsDevelopment())
     app.UseWebSockets();
     app.MapForwarder("/{**catch-all}", spaTarget);
 }
-else
+else if (app.Environment.IsProduction())
 {
     app.UseDefaultFiles();
     app.UseStaticFiles();
     app.MapFallbackToFile("index.html");
 }
+// Other environments (Testing): API endpoints only — no SPA hosting, no proxy.
 
 app.Run();
+
+public partial class Program { }
