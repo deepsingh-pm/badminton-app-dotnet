@@ -38,11 +38,14 @@ export interface WorkingMatch {
   id: string;
   teamA: string;
   teamB: string;
-  games: { scoreA: number; scoreB: number }[];
+  games: { scoreA: number; scoreB: number; servers: string[] }[];
   stage: MatchStage;
   groupId?: string;
   round?: RoundCode;
   slot?: number;
+  // Service tracking — playerId of the next rally's server, or null until
+  // the operator picks a starting server for the current game.
+  servingPlayerId: string | null;
 }
 
 export interface WorkingGroup {
@@ -93,12 +96,20 @@ export function unpackTournament(
       teamA: m.teamA?.id ?? '',
       teamB: m.teamB?.id ?? '',
       games: Array.isArray(m.games) && m.games.length
-        ? m.games.map((g) => ({ scoreA: g.scoreA || 0, scoreB: g.scoreB || 0 }))
-        : [{ scoreA: 0, scoreB: 0 }],
+        ? m.games.map((g) => ({
+            scoreA: g.scoreA || 0,
+            scoreB: g.scoreB || 0,
+            // Pre-rally service log. Older matches without `servers` on
+            // disk get an empty array — undo simply has no history to
+            // restore for those rallies.
+            servers: Array.isArray(g.servers) ? g.servers.slice() : [],
+          }))
+        : [{ scoreA: 0, scoreB: 0, servers: [] }],
       stage: (m.stage || (isDayMatch ? 'dayMatch' : 'group')) as MatchStage,
       groupId: m.groupId,
       round: m.round,
       slot: m.slot,
+      servingPlayerId: m.servingPlayerId ?? null,
     };
   }
 
@@ -163,8 +174,13 @@ export function packTournament(t: WorkingTournament): PutTournamentBody {
       id: m.id,
       teamAId: m.teamA,
       teamBId: m.teamB,
-      games: (m.games || []).map((g) => ({ scoreA: g.scoreA || 0, scoreB: g.scoreB || 0 })),
+      games: (m.games || []).map((g) => ({
+        scoreA: g.scoreA || 0,
+        scoreB: g.scoreB || 0,
+        servers: Array.isArray(g.servers) ? g.servers.slice() : [],
+      })),
       stage,
+      servingPlayerId: m.servingPlayerId ?? null,
       ...(extra || {}),
     };
     matchIds.push(m.id);

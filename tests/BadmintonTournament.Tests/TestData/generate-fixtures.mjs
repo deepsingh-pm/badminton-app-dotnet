@@ -140,7 +140,8 @@ function precomputeMatch(input, tournament, players, groupsDict, prev) {
     : [{ scoreA: 0, scoreB: 0 }];
   const games = rawGames.map(g => {
     const w = gameWinnerOf(g.scoreA || 0, g.scoreB || 0, rules);
-    return { scoreA: g.scoreA || 0, scoreB: g.scoreB || 0, winner: w };
+    const servers = Array.isArray(g.servers) ? g.servers.slice() : [];
+    return { scoreA: g.scoreA || 0, scoreB: g.scoreB || 0, winner: w, servers };
   });
   let gamesWonA = 0, gamesWonB = 0, lastDecidedIdx = -1;
   for (let i = 0; i < games.length; i++) {
@@ -162,6 +163,7 @@ function precomputeMatch(input, tournament, players, groupsDict, prev) {
     stage, stageLabel, teamA, teamB, games,
     currentGame: { index: currentGameIdx, scoreA: cg.scoreA, scoreB: cg.scoreB },
     gamesWonA, gamesWonB, complete, winnerTeamId, winnerLabel,
+    servingPlayerId: input.servingPlayerId || null,
     createdAt: input.createdAt || (prev && prev.createdAt) || Date.now(),
     updatedAt: input.updatedAt || Date.now(),
   };

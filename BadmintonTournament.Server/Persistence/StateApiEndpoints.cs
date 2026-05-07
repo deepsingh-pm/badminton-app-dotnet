@@ -357,7 +357,18 @@ public static class StateApiEndpoints
                 if (g is not JsonObject go) continue;
                 var sa = go["scoreA"]?.GetValue<int?>() ?? 0;
                 var sb = go["scoreB"]?.GetValue<int?>() ?? 0;
-                games.Add(new Game(sa, sb, null));
+                // Carry the per-game pre-rally service log through unchanged.
+                // Empty list when absent (legacy match shape).
+                var servers = new List<string>();
+                if (go["servers"] is JsonArray sa2)
+                {
+                    foreach (var s in sa2)
+                    {
+                        if (s is null) continue;
+                        servers.Add(s.GetValue<string>());
+                    }
+                }
+                games.Add(new Game(sa, sb, null) { Servers = servers });
             }
         }
         return new MatchInput
@@ -374,6 +385,7 @@ public static class StateApiEndpoints
             GroupId = m["groupId"]?.GetValue<string>(),
             Round = m["round"]?.GetValue<string>(),
             Slot = m["slot"]?.GetValue<int?>(),
+            ServingPlayerId = m["servingPlayerId"]?.GetValue<string>(),
             CreatedAt = m["createdAt"]?.GetValue<long?>(),
             UpdatedAt = m["updatedAt"]?.GetValue<long?>(),
         };

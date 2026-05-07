@@ -180,6 +180,103 @@ public class PersistenceTests
     }
 
     [Fact]
+    public async Task Match_round_trip_preserves_servingPlayerId_and_per_game_servers()
+    {
+        var dir = MakeTempDir();
+        var repo = BuildRepo(dir);
+
+        var seeded = MasterStateRepository.EmptyState() with
+        {
+            Players = new Dictionary<string, Player>
+            {
+                ["p_a"] = new Player("p_a", "A", null, "", null),
+                ["p_b"] = new Player("p_b", "B", null, "", null),
+            },
+            Matches = new Dictionary<string, Match>
+            {
+                ["m_svc"] = new Match
+                {
+                    Id = "m_svc",
+                    TournamentId = "trn_x",
+                    TournamentName = null,
+                    Stage = "dayMatch",
+                    StageLabel = "Quick Match",
+                    TeamA = new MatchTeam("tm_a", "A", 1, new() { new TeamPlayer("p_a", "A", null, "") }),
+                    TeamB = new MatchTeam("tm_b", "B", 2, new() { new TeamPlayer("p_b", "B", null, "") }),
+                    Games = new()
+                    {
+                        new Game(2, 1, null) { Servers = new() { "p_a", "p_a", "p_b" } },
+                    },
+                    CurrentGame = new CurrentGame(0, 2, 1),
+                    GamesWonA = 0, GamesWonB = 0, Complete = false,
+                    WinnerTeamId = null, WinnerLabel = null,
+                    ServingPlayerId = "p_a",
+                    CreatedAt = 1, UpdatedAt = 1,
+                },
+            },
+        };
+
+        await repo.WriteAsync(seeded);
+        var readBack = await repo.ReadAsync();
+        var m = readBack.Matches["m_svc"];
+
+        Assert.Equal("p_a", m.ServingPlayerId);
+        Assert.Equal(3, m.Games[0].Servers.Count);
+        Assert.Equal(new[] { "p_a", "p_a", "p_b" }, m.Games[0].Servers);
+    }
+
+    [Fact]
+    public async Task Pre_existing_match_without_servingPlayerId_defaults_to_null_after_round_trip()
+    {
+        // Hand-seed a match file in the legacy v3 shape (no servingPlayerId,
+        // no games[].servers) and confirm read+write produces servingPlayerId
+        // = null and an empty servers array — the migration story for any
+        // master file written before this commit.
+        var dir = MakeTempDir();
+        var legacy = """
+        {
+          "meta": { "version": 3, "updatedAt": null, "defaults": { "pointsToWin": 21, "pointsCap": 30, "gamesToWin": 2 } },
+          "live": { "currentMatchId": null, "nextMatchId": null },
+          "players": {},
+          "tournaments": {},
+          "groups": {},
+          "matches": {
+            "m_legacy": {
+              "id": "m_legacy",
+              "tournamentId": "trn_legacy",
+              "tournamentName": null,
+              "stage": "dayMatch",
+              "stageLabel": "Quick Match",
+              "teamA": { "id": "tm_a", "label": "A", "seed": 1, "players": [] },
+              "teamB": { "id": "tm_b", "label": "B", "seed": 2, "players": [] },
+              "games": [{ "scoreA": 5, "scoreB": 3, "winner": null }],
+              "currentGame": { "index": 0, "scoreA": 5, "scoreB": 3 },
+              "gamesWonA": 0, "gamesWonB": 0,
+              "complete": false,
+              "winnerTeamId": null, "winnerLabel": null,
+              "createdAt": 1, "updatedAt": 1
+            }
+          }
+        }
+        """;
+        await File.WriteAllTextAsync(Path.Combine(dir, "badminton.json"), legacy);
+
+        var repo = BuildRepo(dir);
+        var state = await repo.ReadAsync();
+        var m = state.Matches["m_legacy"];
+
+        Assert.Null(m.ServingPlayerId);
+        Assert.Empty(m.Games[0].Servers);
+
+        // Round-trip the state and confirm the on-disk shape now includes
+        // both fields with their default values (null + empty array).
+        await repo.WriteAsync(state);
+        var raw = await File.ReadAllTextAsync(Path.Combine(dir, "badminton.json"));
+        Assert.Contains("\"servingPlayerId\": null", raw);
+        Assert.Contains("\"servers\": []", raw);
+    }
+
+    [Fact]
     public void NormalizePlayers_leaves_object_form_untouched_and_fills_missing_name()
     {
         var input = MasterStateRepository.EmptyState() with

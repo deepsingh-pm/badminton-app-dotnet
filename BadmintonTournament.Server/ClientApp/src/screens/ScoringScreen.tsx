@@ -2,10 +2,11 @@ import { ArrowRight, Award, ChevronLeft, Crown, Download, RotateCcw } from 'luci
 import { useEffect, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Flag } from '../components/Flag';
+import { ShuttleIcon } from '../components/ShuttleIcon';
 import { countryCode } from '../lib/countries';
 import { exportTournament } from '../lib/export';
 import type { WorkingTeam, WorkingTournament } from '../lib/pack';
-import { computeMatchState, gameWinner, ROUND_LABELS } from '../lib/scoring';
+import { computeMatchState, gameWinner, nextServerFor, ROUND_LABELS } from '../lib/scoring';
 import { saveTournament, tournamentFromState } from '../lib/storage';
 import type { MasterState, Player } from '../types';
 
@@ -14,6 +15,19 @@ interface Props {
   matchId: string;
   state: MasterState | null;
   onBack: () => void;
+}
+
+// Resolve a team's player ids against the roster. Falls back to inline
+// stubs (using team.players[i] for the name) when a player isn't on file
+// — same shape PlayerStrip uses, factored out so the picker overlay can
+// reuse it.
+function resolveTeamPlayers(team: WorkingTeam | undefined, roster: Record<string, Player> | undefined): Player[] {
+  const ids = team?.playerIds || [];
+  return ids.map((id, i) => {
+    const p = roster?.[id];
+    if (p) return p;
+    return { id, name: team?.players?.[i] || 'Player', country: null, photo: '', createdAt: null } as Player;
+  });
 }
 
 export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
@@ -74,13 +88,33 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
     if (ms.complete) return;
     if (currentGameWinner) return;
     if (awaitingNextGame) return;
+    // Hard-stop: a starting server must be picked before any rally can be
+    // scored. UI shows the picker overlay covering the score area while
+    // this is null; this guard is the belt to that suspenders.
+    if (!match.servingPlayerId) return;
+    const newScores = side === 'A'
+      ? { a: currentGame.scoreA + 1, b: currentGame.scoreB }
+      : { a: currentGame.scoreA, b: currentGame.scoreB + 1 };
     const games = match.games.map((g, i) => {
       if (i !== currentGameIdx) return g;
-      return side === 'A' ? { ...g, scoreA: g.scoreA + 1 } : { ...g, scoreB: g.scoreB + 1 };
+      // Append the *pre-rally* server to this game's service log so undo
+      // can restore it 1:1 without re-deriving anything.
+      const servers = (g.servers || []).concat(match.servingPlayerId!);
+      return side === 'A'
+        ? { ...g, scoreA: g.scoreA + 1, servers }
+        : { ...g, scoreB: g.scoreB + 1, servers };
     });
+    const newServingPlayerId = nextServerFor(
+      tournament.format,
+      match.servingPlayerId,
+      side,
+      newScores,
+      teamA,
+      teamB,
+    );
     const updated: WorkingTournament = {
       ...tournament,
-      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      matches: { ...tournament.matches, [matchId]: { ...match, games, servingPlayerId: newServingPlayerId } },
       updatedAt: Date.now(),
     };
     await persist(updated);
@@ -88,12 +122,18 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
 
   const undoPoint = async () => {
     let games = [...match.games];
+    let restoredServer: string | null = match.servingPlayerId;
     for (let i = games.length - 1; i >= 0; i--) {
       if (games[i].scoreA + games[i].scoreB > 0) {
+        // Pop the pre-rally server from the service log; this becomes
+        // the current server again.
+        const servers = (games[i].servers || []).slice();
+        const popped = servers.pop();
+        if (popped !== undefined) restoredServer = popped;
         if (games[i].scoreA >= games[i].scoreB) {
-          games[i] = { ...games[i], scoreA: Math.max(0, games[i].scoreA - 1) };
+          games[i] = { ...games[i], scoreA: Math.max(0, games[i].scoreA - 1), servers };
         } else {
-          games[i] = { ...games[i], scoreB: Math.max(0, games[i].scoreB - 1) };
+          games[i] = { ...games[i], scoreB: Math.max(0, games[i].scoreB - 1), servers };
         }
         // If we're on a game that was just empty (added by next-game), drop it.
         if (i === games.length - 1 && i > 0 && games[i].scoreA === 0 && games[i].scoreB === 0) {
@@ -104,7 +144,7 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
     }
     const updated: WorkingTournament = {
       ...tournament,
-      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      matches: { ...tournament.matches, [matchId]: { ...match, games, servingPlayerId: restoredServer } },
       updatedAt: Date.now(),
     };
     await persist(updated);
@@ -113,10 +153,25 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
   const startNextGame = async () => {
     if (ms.complete) return;
     if (!awaitingNextGame && !currentGameWinner) return;
-    const games = [...match.games, { scoreA: 0, scoreB: 0 }];
+    // Reset service: operator picks a fresh starting server for the new game.
+    const games = [...match.games, { scoreA: 0, scoreB: 0, servers: [] }];
     const updated: WorkingTournament = {
       ...tournament,
-      matches: { ...tournament.matches, [matchId]: { ...match, games } },
+      matches: { ...tournament.matches, [matchId]: { ...match, games, servingPlayerId: null } },
+      updatedAt: Date.now(),
+    };
+    await persist(updated);
+  };
+
+  // Operator override — also used for the initial pick at the start of a
+  // game. Clearing (passing null) is supported so the picker overlay can
+  // re-appear if the operator wants to undo their pick.
+  const setServer = async (playerId: string | null) => {
+    if (ms.complete) return;
+    if (match.servingPlayerId === playerId) return;
+    const updated: WorkingTournament = {
+      ...tournament,
+      matches: { ...tournament.matches, [matchId]: { ...match, servingPlayerId: playerId } },
       updatedAt: Date.now(),
     };
     await persist(updated);
@@ -188,8 +243,8 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
 
       {/* Players */}
       <div className="shrink-0 px-5 md:px-10 mt-3 md:mt-4 grid grid-cols-2 gap-3 md:gap-6">
-        <PlayerStrip team={teamA} roster={tournament.roster} label="Side A" side="A" gamesWon={liveMs.aWins} />
-        <PlayerStrip team={teamB} roster={tournament.roster} label="Side B" side="B" gamesWon={liveMs.bWins} />
+        <PlayerStrip team={teamA} roster={tournament.roster} label="Side A" side="A" gamesWon={liveMs.aWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} />
+        <PlayerStrip team={teamB} roster={tournament.roster} label="Side B" side="B" gamesWon={liveMs.bWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} />
       </div>
 
       {/* Scores — fills remaining viewport height */}
@@ -198,14 +253,14 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
           <ScoreSide
             score={currentGame.scoreA}
             leading={aLeading}
-            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame}
+            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
             onTap={() => addPoint('A')}
             isWinner={currentGameWinner === 'A'}
           />
           <ScoreSide
             score={currentGame.scoreB}
             leading={bLeading}
-            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame}
+            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
             onTap={() => addPoint('B')}
             isWinner={currentGameWinner === 'B'}
           />
@@ -218,6 +273,39 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
             NET
           </div>
         </div>
+        {/* Initial-server picker — covers the score area until the operator
+         * commits to a starting server. Stays out of the way of PlayerStrip
+         * and game pips so the operator can see who they're picking from. */}
+        {!match.servingPlayerId && !liveMs.complete && !awaitingNextGame && !currentGameWinner && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-bg/85 backdrop-blur-sm p-4 md:p-6">
+            <div className="bg-surface border-2 border-ink p-5 md:p-6 max-w-md w-full slide-up">
+              <h3 className="font-display text-2xl md:text-3xl font-black leading-none mb-1">Pick the starting server</h3>
+              <p className="font-mono text-[10px] uppercase tracking-widest text-ink-muted mb-4">Game {currentGameIdx + 1}</p>
+              <div className="grid gap-2">
+                {([
+                  { side: 'A' as const, team: teamA },
+                  { side: 'B' as const, team: teamB },
+                ]).flatMap(({ side, team }) =>
+                  resolveTeamPlayers(team, tournament.roster).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setServer(p.id)}
+                      className="border-2 border-ink p-3 text-left hover:bg-court hover:text-ink flex items-center gap-3 transition-colors"
+                    >
+                      <Avatar photo={p.photo} name={p.name} size={40} />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-display text-base md:text-lg font-semibold truncate">{p.name || 'Player'}</div>
+                        <div className="font-mono text-[10px] uppercase tracking-widest opacity-70">Side {side}</div>
+                      </div>
+                      <ShuttleIcon size={18} />
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom action bar */}
@@ -291,34 +379,92 @@ function PlayerStrip({
   label,
   side,
   gamesWon,
+  servingPlayerId,
+  onPickServer,
 }: {
   team: WorkingTeam | undefined;
   roster: Record<string, Player> | undefined;
   label: string;
   side: 'A' | 'B';
   gamesWon: number;
+  servingPlayerId: string | null;
+  onPickServer: (playerId: string) => void;
 }) {
-  const ids = team?.playerIds || [];
-  const players = ids.map((id, i) => {
-    const p = roster?.[id];
-    if (p) return p;
-    return { id, name: team?.players?.[i] || 'Player', country: null, photo: '', createdAt: null } as Player;
-  });
+  const players = resolveTeamPlayers(team, roster);
   const isA = side === 'A';
   const itemAlign = isA ? 'md:items-end' : 'md:items-start';
   const flexAlign = isA ? 'md:justify-end' : 'md:justify-start';
   const textAlign = isA ? 'md:text-right' : 'md:text-left';
+  // Doubles needs per-player tap zones so the operator can override service
+  // to either partner; singles collapses to one big name. Either way each
+  // tap zone shows the shuttle when that player is the current server.
+  const isDoubles = players.length > 1;
+  const teamHasServer = players.some((p) => !!p.id && p.id === servingPlayerId);
   return (
     <div className={`flex flex-col items-center ${itemAlign} gap-2`}>
       <div className={`flex items-center gap-2 ${flexAlign}`}>
-        {players.map((p, i) => (
-          <Avatar key={p.id || i} photo={p.photo} name={p.name} size={56} />
-        ))}
+        {players.map((p, i) => {
+          const isServing = !!p.id && p.id === servingPlayerId;
+          return (
+            <button
+              key={p.id || i}
+              type="button"
+              onClick={() => p.id && onPickServer(p.id)}
+              title={p.id ? `Set ${p.name} as server` : ''}
+              className={`relative shrink-0 cursor-pointer rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent ${isServing ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg' : ''}`}
+            >
+              <Avatar photo={p.photo} name={p.name} size={56} />
+              {isServing && (
+                <span
+                  className="absolute -top-1 -right-1 bg-accent text-bg rounded-full p-1 border-2 border-ink flex items-center justify-center"
+                  title="Serving"
+                >
+                  <ShuttleIcon size={12} />
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">{label}</div>
-      <div className={`font-display text-xl md:text-3xl font-semibold leading-tight break-words text-center ${textAlign}`}>
-        {team?.label}
-      </div>
+      {isDoubles ? (
+        // For doubles, show each partner on its own tappable line so the
+        // shuttle indicator and override target are unambiguous.
+        <div className={`flex flex-col items-center ${itemAlign} gap-1`}>
+          {players.map((p, i) => {
+            const isServing = !!p.id && p.id === servingPlayerId;
+            return (
+              <button
+                key={p.id || i}
+                type="button"
+                onClick={() => p.id && onPickServer(p.id)}
+                title={p.id ? `Set ${p.name} as server` : ''}
+                className={`flex items-center gap-1.5 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 ${isServing ? 'text-accent' : ''}`}
+              >
+                {isServing && <ShuttleIcon size={14} />}
+                <span className="font-display text-base md:text-lg font-semibold leading-tight">{p.name || 'Player'}</span>
+              </button>
+            );
+          })}
+          {!teamHasServer && (
+            <div className="font-mono text-[9px] uppercase tracking-widest text-ink-muted mt-0.5">{team?.label}</div>
+          )}
+        </div>
+      ) : (
+        // Singles — keep the original big team-label rendering, plus the
+        // shuttle indicator inline when this side is serving.
+        <button
+          type="button"
+          onClick={() => players[0]?.id && onPickServer(players[0].id)}
+          title={players[0]?.id ? `Set ${players[0].name} as server` : ''}
+          className={`group inline-flex items-center gap-2 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 ${textAlign}`}
+        >
+          {teamHasServer && <ShuttleIcon size={18} className="text-accent" />}
+          <span className="font-display text-xl md:text-3xl font-semibold leading-tight break-words text-center">
+            {team?.label}
+          </span>
+        </button>
+      )}
       {players.some((p) => countryCode(p.country)) && (
         <div className={`flex items-center gap-2 flex-wrap justify-center ${flexAlign}`}>
           {players.map((p, i) => {

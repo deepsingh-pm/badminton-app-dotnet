@@ -79,6 +79,56 @@ export function computeMatchState(
   return { aWins, bWins, complete, winner, lastCompleteIdx };
 }
 
+// ==================== SERVICE ROTATION ====================
+
+// Which side ('A'/'B'/null) does this player belong to in the given match?
+export function teamSideForPlayer(
+  playerId: string | null | undefined,
+  teamA: WorkingTeam | undefined,
+  teamB: WorkingTeam | undefined,
+): 'A' | 'B' | null {
+  if (!playerId) return null;
+  if ((teamA?.playerIds || []).includes(playerId)) return 'A';
+  if ((teamB?.playerIds || []).includes(playerId)) return 'B';
+  return null;
+}
+
+// Compute who serves the next rally given the previous server, who won
+// the rally (winnerSide), and the post-rally scores. v1 ruleset:
+//
+//   Singles: winner of the rally serves next.
+//   Doubles:
+//     - If the serving side wins the rally, the same player keeps serving
+//       (no partner switch within a single side's hold of service).
+//     - If service passes to the receiving side, the partner who serves is
+//       determined by parity of the receiving side's NEW score: even
+//       (0, 2, 4, ...) → first-listed partner, odd → second-listed.
+//
+// Direct port of nextServerFor in app.jsx — keep behaviour byte-identical.
+// `prevServerId` of null/undefined returns null — caller must have picked
+// a starting server for this game first.
+export function nextServerFor(
+  format: string,
+  prevServerId: string | null | undefined,
+  winnerSide: 'A' | 'B',
+  newScores: { a: number; b: number },
+  teamA: WorkingTeam | undefined,
+  teamB: WorkingTeam | undefined,
+): string | null {
+  if (!prevServerId) return null;
+  if (format === 'singles') {
+    const winningTeam = winnerSide === 'A' ? teamA : teamB;
+    return winningTeam?.playerIds?.[0] || null;
+  }
+  // doubles
+  const servingSide = teamSideForPlayer(prevServerId, teamA, teamB);
+  if (servingSide === winnerSide) return prevServerId;
+  const newServingTeam = winnerSide === 'A' ? teamA : teamB;
+  const newScore = winnerSide === 'A' ? newScores.a : newScores.b;
+  const idx = newScore % 2 === 0 ? 0 : 1;
+  return newServingTeam?.playerIds?.[idx] || newServingTeam?.playerIds?.[0] || null;
+}
+
 export interface StandingsRow {
   teamId: string;
   team: WorkingTeam | undefined;

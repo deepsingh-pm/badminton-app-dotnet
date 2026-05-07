@@ -161,9 +161,10 @@ export function SetupScreen({
           id,
           teamA: p.teamA,
           teamB: p.teamB,
-          games: [{ scoreA: 0, scoreB: 0 }],
+          games: [{ scoreA: 0, scoreB: 0, servers: [] }],
           stage: 'group',
           groupId: `g_${gi}_${tournamentId}`,
+          servingPlayerId: null,
         };
         return id;
       });

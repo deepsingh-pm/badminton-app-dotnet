@@ -103,7 +103,11 @@ internal static class MatchPrecompute
         var games = rawGames.Select(g =>
         {
             var w = GameWinnerOf(g.ScoreA, g.ScoreB, rules);
-            return new Game(g.ScoreA, g.ScoreB, w);
+            // Preserve the per-game pre-rally service log across writes.
+            // Pre-existing matches without `servers` on disk arrive as an
+            // empty list (Game's default), which is the correct migration
+            // outcome — no spurious history materialises.
+            return new Game(g.ScoreA, g.ScoreB, w) { Servers = g.Servers.ToList() };
         }).ToList();
 
         int gamesWonA = 0, gamesWonB = 0, lastDecidedIdx = -1;
@@ -141,6 +145,10 @@ internal static class MatchPrecompute
             Complete = complete,
             WinnerTeamId = winnerTeamId,
             WinnerLabel = winnerLabel,
+            // Pass-through. Service-rotation logic lives client-side; the
+            // server is just the canonical store for whatever the client
+            // last decided. Null is the "no server picked yet" sentinel.
+            ServingPlayerId = string.IsNullOrEmpty(input.ServingPlayerId) ? null : input.ServingPlayerId,
             CreatedAt = input.CreatedAt ?? prev?.CreatedAt ?? now,
             UpdatedAt = input.UpdatedAt ?? now,
             GroupId = string.IsNullOrEmpty(input.GroupId) ? null : input.GroupId,
@@ -164,6 +172,7 @@ internal sealed class MatchInput
     public string? GroupId { get; init; }
     public string? Round { get; init; }
     public int? Slot { get; init; }
+    public string? ServingPlayerId { get; init; }
     public long? CreatedAt { get; init; }
     public long? UpdatedAt { get; init; }
 }

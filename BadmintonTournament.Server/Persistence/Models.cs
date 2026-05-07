@@ -14,7 +14,16 @@ public record Player(
     string? CreatedAt
 );
 
-public record Game(int ScoreA, int ScoreB, string? Winner);
+// `Servers` is the per-game pre-rally service log: Servers[i] is the player
+// id who served before the (i+1)-th rally of this game. Length tracks
+// scoreA + scoreB. Defaults to an empty list so positional construction
+// stays terse and pre-existing v3 files (no servers field on disk) still
+// deserialise cleanly. Always emitted as [] on write — never omitted —
+// to match Node's output.
+public record Game(int ScoreA, int ScoreB, string? Winner)
+{
+    public List<string> Servers { get; init; } = new();
+}
 
 public record CurrentGame(int Index, int ScoreA, int ScoreB);
 
@@ -48,6 +57,14 @@ public record Match
     public bool Complete { get; init; }
     public string? WinnerTeamId { get; init; }
     public string? WinnerLabel { get; init; }
+
+    // Service tracking: who serves the next rally. Operator picks the
+    // initial server before any point is scored; auto-rotation logic on
+    // the client drives subsequent updates. Null means "no server picked
+    // yet" (start of match, or right after a game completes). Always
+    // emitted (never omitted when null) to match Node's output.
+    public string? ServingPlayerId { get; init; }
+
     public long CreatedAt { get; init; }
     public long UpdatedAt { get; init; }
 

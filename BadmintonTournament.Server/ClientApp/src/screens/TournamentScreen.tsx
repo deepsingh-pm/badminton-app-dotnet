@@ -72,10 +72,11 @@ export function TournamentScreen({ id, state, onBack, onScore }: Props) {
         id: mid,
         teamA: p.teamA,
         teamB: p.teamB,
-        games: [{ scoreA: 0, scoreB: 0 }],
+        games: [{ scoreA: 0, scoreB: 0, servers: [] }],
         stage: 'knockout',
         round: firstRound,
         slot: i,
+        servingPlayerId: null,
       };
       return mid;
     });
@@ -122,10 +123,11 @@ export function TournamentScreen({ id, state, onBack, onScore }: Props) {
             id: id2,
             teamA: w1Id,
             teamB: w2Id,
-            games: [{ scoreA: 0, scoreB: 0 }],
+            games: [{ scoreA: 0, scoreB: 0, servers: [] }],
             stage: 'knockout',
             round: next,
             slot: i / 2,
+            servingPlayerId: null,
           };
           nextRoundMatches.push(id2);
         }

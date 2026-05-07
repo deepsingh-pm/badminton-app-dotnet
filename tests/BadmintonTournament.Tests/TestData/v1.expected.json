@@ -207,12 +207,14 @@
         {
           "scoreA": 21,
           "scoreB": 19,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         },
         {
           "scoreA": 21,
           "scoreB": 18,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         }
       ],
       "currentGame": {
@@ -225,6 +227,7 @@
       "complete": true,
       "winnerTeamId": "tm_a",
       "winnerLabel": "One",
+      "servingPlayerId": null,
       "createdAt": 1778100000000,
       "updatedAt": 1778100000000,
       "groupId": "g_one"
@@ -271,17 +274,20 @@
         {
           "scoreA": 15,
           "scoreB": 21,
-          "winner": "teamB"
+          "winner": "teamB",
+          "servers": []
         },
         {
           "scoreA": 21,
           "scoreB": 17,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         },
         {
           "scoreA": 23,
           "scoreB": 25,
-          "winner": "teamB"
+          "winner": "teamB",
+          "servers": []
         }
       ],
       "currentGame": {
@@ -294,6 +300,7 @@
       "complete": true,
       "winnerTeamId": "tm_d",
       "winnerLabel": "Four",
+      "servingPlayerId": null,
       "createdAt": 1778100000000,
       "updatedAt": 1778100000000,
       "groupId": "g_two"
@@ -340,17 +347,20 @@
         {
           "scoreA": 21,
           "scoreB": 18,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         },
         {
           "scoreA": 19,
           "scoreB": 21,
-          "winner": "teamB"
+          "winner": "teamB",
+          "servers": []
         },
         {
           "scoreA": 21,
           "scoreB": 15,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         }
       ],
       "currentGame": {
@@ -363,6 +373,7 @@
       "complete": true,
       "winnerTeamId": "tm_a",
       "winnerLabel": "One",
+      "servingPlayerId": null,
       "createdAt": 1778100000000,
       "updatedAt": 1778100000000,
       "round": "F",

@@ -34,6 +34,12 @@ export interface Game {
   scoreA: number;
   scoreB: number;
   winner: GameWinner;
+  // Per-game pre-rally service log: servers[i] is the playerId who served
+  // before the (i+1)-th rally of this game. Length tracks scoreA + scoreB.
+  // Always present on the wire (server emits []), but optional here so
+  // client code that constructs partial Games during edits doesn't have
+  // to re-state the empty default.
+  servers?: string[];
 }
 
 export interface CurrentGame {
@@ -73,6 +79,9 @@ export interface Match {
   complete: boolean;
   winnerTeamId: string | null;
   winnerLabel: string | null;
+  // Service tracking — playerId of the next rally's server, or null if
+  // not picked yet (start of match, or right after a game completed).
+  servingPlayerId: string | null;
   createdAt: number;
   updatedAt: number;
   // Conditionally present (the server omits them when null) — typed as
@@ -188,10 +197,11 @@ export interface MatchInputBody {
   teamBId?: string;
   teamALabel?: string;
   teamBLabel?: string;
-  games?: { scoreA: number; scoreB: number }[];
+  games?: { scoreA: number; scoreB: number; servers?: string[] }[];
   groupId?: string;
   round?: RoundCode;
   slot?: number;
+  servingPlayerId?: string | null;
   createdAt?: number;
   updatedAt?: number;
 }
@@ -282,6 +292,11 @@ export interface WaspCurrentMatch {
   complete: boolean;
   winnerLabel: string;
   winnerSide: 'A' | 'B' | null;
+  // Service tracking — empty strings when no server is set; servingTeamId
+  // is "A"/"B" when a player from one of the teams is serving.
+  servingPlayerId: string;
+  servingTeamId: '' | 'A' | 'B';
+  servingPlayerName: string;
   updatedAt: string | null;
 }
 

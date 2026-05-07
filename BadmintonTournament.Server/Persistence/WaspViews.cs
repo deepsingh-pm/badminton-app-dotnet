@@ -38,6 +38,9 @@ internal static class WaspViews
                 complete = false,
                 winnerLabel = "",
                 winnerSide = (string?)null,
+                servingPlayerId = "",
+                servingTeamId = "",
+                servingPlayerName = "",
             };
         }
 
@@ -46,6 +49,20 @@ internal static class WaspViews
         var winnerSide = m.WinnerTeamId is null
             ? null
             : (m.WinnerTeamId == m.TeamA?.Id ? "A" : "B");
+
+        // Resolve the serving player to the side ("A"/"B") and display name.
+        // The expanded m.TeamA/TeamB.Players carry name + id together so we
+        // don't have to hop through the top-level players dict.
+        var servingPlayerId = m.ServingPlayerId ?? "";
+        var servingTeamId = "";
+        var servingPlayerName = "";
+        if (!string.IsNullOrEmpty(servingPlayerId))
+        {
+            var onA = m.TeamA?.Players.FirstOrDefault(p => p.Id == servingPlayerId);
+            var onB = m.TeamB?.Players.FirstOrDefault(p => p.Id == servingPlayerId);
+            if (onA is not null) { servingTeamId = "A"; servingPlayerName = onA.Name; }
+            else if (onB is not null) { servingTeamId = "B"; servingPlayerName = onB.Name; }
+        }
 
         return new
         {
@@ -70,6 +87,9 @@ internal static class WaspViews
             complete = m.Complete,
             winnerLabel = m.WinnerLabel ?? "",
             winnerSide,
+            servingPlayerId,
+            servingTeamId,
+            servingPlayerName,
             updatedAt = MillisToIso(m.UpdatedAt),
         };
     }

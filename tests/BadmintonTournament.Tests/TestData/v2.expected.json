@@ -121,17 +121,20 @@
         {
           "scoreA": 21,
           "scoreB": 18,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         },
         {
           "scoreA": 19,
           "scoreB": 21,
-          "winner": "teamB"
+          "winner": "teamB",
+          "servers": []
         },
         {
           "scoreA": 21,
           "scoreB": 15,
-          "winner": "teamA"
+          "winner": "teamA",
+          "servers": []
         }
       ],
       "currentGame": {
@@ -144,6 +147,7 @@
       "complete": true,
       "winnerTeamId": "tm_l",
       "winnerLabel": "Left",
+      "servingPlayerId": null,
       "createdAt": 1700400000000,
       "updatedAt": 1700500000000
     }
