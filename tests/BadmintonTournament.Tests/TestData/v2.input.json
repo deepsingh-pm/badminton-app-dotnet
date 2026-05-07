@@ -1,0 +1,108 @@
+{
+  "meta": {
+    "version": 2,
+    "updatedAt": "2026-01-02T00:00:00.000Z"
+  },
+  "players": {
+    "p_x": {
+      "id": "p_x",
+      "name": "X",
+      "country": "IN",
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_y": {
+      "id": "p_y",
+      "name": "Y",
+      "country": "CN",
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "tournaments": [
+    {
+      "id": "trn_v2",
+      "name": "V2 Quick Match",
+      "type": "dayMatch",
+      "format": "singles",
+      "status": "live",
+      "rules": {
+        "pointsToWin": 21,
+        "pointsCap": 30,
+        "gamesToWin": 2
+      },
+      "teams": [
+        {
+          "id": "tm_l",
+          "seed": 1,
+          "label": "Left",
+          "playerIds": [
+            "p_x"
+          ],
+          "playerNames": [
+            "X"
+          ]
+        },
+        {
+          "id": "tm_r",
+          "seed": 2,
+          "label": "Right",
+          "playerIds": [
+            "p_y"
+          ],
+          "playerNames": [
+            "Y"
+          ]
+        }
+      ],
+      "matchIds": [
+        "m_v2_1"
+      ],
+      "createdAt": 1700200000000,
+      "updatedAt": 1700300000000
+    }
+  ],
+  "matches": {
+    "m_v2_1": {
+      "id": "m_v2_1",
+      "tournamentId": "trn_v2",
+      "stage": "dayMatch",
+      "teamA": {
+        "id": "tm_l",
+        "label": "Left",
+        "playerIds": [
+          "p_x"
+        ],
+        "playerNames": [
+          "X"
+        ]
+      },
+      "teamB": {
+        "id": "tm_r",
+        "label": "Right",
+        "playerIds": [
+          "p_y"
+        ],
+        "playerNames": [
+          "Y"
+        ]
+      },
+      "games": [
+        {
+          "scoreA": 21,
+          "scoreB": 18
+        },
+        {
+          "scoreA": 19,
+          "scoreB": 21
+        },
+        {
+          "scoreA": 21,
+          "scoreB": 15
+        }
+      ],
+      "createdAt": 1700400000000,
+      "updatedAt": 1700500000000
+    }
+  }
+}

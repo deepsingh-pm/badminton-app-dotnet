@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BadmintonTournament.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Keep ClientApp source out of build/publish output. -->
     <Content Remove="$(SpaRoot)**" />
     <None Remove="$(SpaRoot)**" />

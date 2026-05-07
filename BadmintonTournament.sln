@@ -5,6 +5,10 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadmintonTournament.Server", "BadmintonTournament.Server\BadmintonTournament.Server.csproj", "{E0CEE811-A0DB-4603-83C3-1D5547A74A3B}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BadmintonTournament.Tests", "tests\BadmintonTournament.Tests\BadmintonTournament.Tests.csproj", "{5BC2718E-2278-4192-9312-BDDDAE7D470C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,8 +31,23 @@ Global
 		{E0CEE811-A0DB-4603-83C3-1D5547A74A3B}.Release|x64.Build.0 = Release|Any CPU
 		{E0CEE811-A0DB-4603-83C3-1D5547A74A3B}.Release|x86.ActiveCfg = Release|Any CPU
 		{E0CEE811-A0DB-4603-83C3-1D5547A74A3B}.Release|x86.Build.0 = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|x64.Build.0 = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Debug|x86.Build.0 = Debug|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|x64.ActiveCfg = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|x64.Build.0 = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|x86.ActiveCfg = Release|Any CPU
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5BC2718E-2278-4192-9312-BDDDAE7D470C} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

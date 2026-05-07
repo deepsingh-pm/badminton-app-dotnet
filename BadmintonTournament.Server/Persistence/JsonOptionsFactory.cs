@@ -1,0 +1,29 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace BadmintonTournament.Server.Persistence;
+
+public static class JsonOptionsFactory
+{
+    // The single canonical options instance used for both reading and writing
+    // master state. camelCase property names + null-tolerant Country converter
+    // means a v3 file written by Node deserializes losslessly, and a state
+    // serialized by us is byte-stable across round-trips (apart from country
+    // normalization of legacy bare strings, which is intentional).
+    public static JsonSerializerOptions Create(bool prettyPrint)
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DictionaryKeyPolicy = null,
+            WriteIndented = prettyPrint,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
+            // Match Node JSON.stringify — it does not escape non-ASCII; using
+            // UnsafeRelaxedJsonEscaping keeps characters like ü in "Türkiye"
+            // unescaped in the on-disk file.
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        options.Converters.Add(new CountryJsonConverter());
+        return options;
+    }
+}

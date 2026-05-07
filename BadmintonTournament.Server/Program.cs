@@ -1,6 +1,11 @@
+using BadmintonTournament.Server.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+
+builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
+builder.Services.AddSingleton<MasterStateRepository>();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -15,6 +20,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+
+app.MapGet("/api/state", async (MasterStateRepository repo, CancellationToken ct) =>
+{
+    var state = await repo.ReadAsync(ct);
+    return Results.Json(state, repo.JsonOptions);
+});
 
 if (app.Environment.IsDevelopment())
 {

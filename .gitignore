@@ -88,6 +88,8 @@ TestResults/
 data/
 config.local.json
 config.json
+scoring-output/
+BadmintonTournament.Server/scoring-output/
 
 # SPA build output (Vite builds into the server's wwwroot at publish time)
 BadmintonTournament.Server/wwwroot/

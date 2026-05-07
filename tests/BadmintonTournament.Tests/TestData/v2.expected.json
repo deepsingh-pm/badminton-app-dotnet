@@ -1,0 +1,151 @@
+{
+  "meta": {
+    "version": 3,
+    "updatedAt": null,
+    "defaults": {
+      "pointsToWin": 21,
+      "pointsCap": 30,
+      "gamesToWin": 2
+    }
+  },
+  "live": {
+    "currentMatchId": "m_v2_1",
+    "nextMatchId": null
+  },
+  "players": {
+    "p_x": {
+      "id": "p_x",
+      "name": "X",
+      "country": {
+        "code": "IN",
+        "name": "India"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_y": {
+      "id": "p_y",
+      "name": "Y",
+      "country": {
+        "code": "CN",
+        "name": "China"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "tournaments": {
+    "trn_v2": {
+      "id": "trn_v2",
+      "name": "V2 Quick Match",
+      "type": "dayMatch",
+      "format": "singles",
+      "status": "live",
+      "rules": {
+        "pointsToWin": 21,
+        "pointsCap": 30,
+        "gamesToWin": 2
+      },
+      "teams": [
+        {
+          "id": "tm_l",
+          "seed": 1,
+          "label": "Left",
+          "playerIds": [
+            "p_x"
+          ],
+          "playerNames": [
+            "X"
+          ]
+        },
+        {
+          "id": "tm_r",
+          "seed": 2,
+          "label": "Right",
+          "playerIds": [
+            "p_y"
+          ],
+          "playerNames": [
+            "Y"
+          ]
+        }
+      ],
+      "createdAt": 1700200000000,
+      "updatedAt": 1700300000000,
+      "matchIds": [
+        "m_v2_1"
+      ]
+    }
+  },
+  "groups": {},
+  "matches": {
+    "m_v2_1": {
+      "id": "m_v2_1",
+      "tournamentId": "trn_v2",
+      "tournamentName": "V2 Quick Match",
+      "stage": "dayMatch",
+      "stageLabel": "Quick Match",
+      "teamA": {
+        "id": "tm_l",
+        "label": "Left",
+        "seed": 1,
+        "players": [
+          {
+            "id": "p_x",
+            "name": "X",
+            "country": {
+              "code": "IN",
+              "name": "India"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "teamB": {
+        "id": "tm_r",
+        "label": "Right",
+        "seed": 2,
+        "players": [
+          {
+            "id": "p_y",
+            "name": "Y",
+            "country": {
+              "code": "CN",
+              "name": "China"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "games": [
+        {
+          "scoreA": 21,
+          "scoreB": 18,
+          "winner": "teamA"
+        },
+        {
+          "scoreA": 19,
+          "scoreB": 21,
+          "winner": "teamB"
+        },
+        {
+          "scoreA": 21,
+          "scoreB": 15,
+          "winner": "teamA"
+        }
+      ],
+      "currentGame": {
+        "index": 2,
+        "scoreA": 21,
+        "scoreB": 15
+      },
+      "gamesWonA": 2,
+      "gamesWonB": 1,
+      "complete": true,
+      "winnerTeamId": "tm_l",
+      "winnerLabel": "Left",
+      "createdAt": 1700400000000,
+      "updatedAt": 1700500000000
+    }
+  }
+}

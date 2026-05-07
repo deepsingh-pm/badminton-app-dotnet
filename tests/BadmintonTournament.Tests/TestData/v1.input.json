@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "players": {
+    "p_one": {
+      "id": "p_one",
+      "name": "One",
+      "country": "IN",
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_two": {
+      "id": "p_two",
+      "name": "Two",
+      "country": {
+        "code": "CN",
+        "name": "China"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_thr": {
+      "id": "p_thr",
+      "name": "Three",
+      "country": "JP",
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_fou": {
+      "id": "p_fou",
+      "name": "Four",
+      "country": "KR",
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "tournaments": [
+    {
+      "id": "trn_v1",
+      "name": "V1 Tournament",
+      "type": "tournament",
+      "format": "singles",
+      "teamCount": 4,
+      "status": "live",
+      "rules": {
+        "pointsToWin": 21,
+        "pointsCap": 30,
+        "gamesToWin": 2
+      },
+      "teams": [
+        {
+          "id": "tm_a",
+          "seed": 1,
+          "label": "One",
+          "playerIds": [
+            "p_one"
+          ],
+          "playerNames": [
+            "One"
+          ]
+        },
+        {
+          "id": "tm_b",
+          "seed": 2,
+          "label": "Two",
+          "playerIds": [
+            "p_two"
+          ],
+          "playerNames": [
+            "Two"
+          ]
+        },
+        {
+          "id": "tm_c",
+          "seed": 3,
+          "label": "Three",
+          "playerIds": [
+            "p_thr"
+          ],
+          "playerNames": [
+            "Three"
+          ]
+        },
+        {
+          "id": "tm_d",
+          "seed": 4,
+          "label": "Four",
+          "playerIds": [
+            "p_fou"
+          ],
+          "playerNames": [
+            "Four"
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "g_one",
+          "name": "Group A",
+          "teamIds": [
+            "tm_a",
+            "tm_b"
+          ],
+          "matches": [
+            {
+              "id": "m_g1",
+              "teamAId": "tm_a",
+              "teamBId": "tm_b",
+              "teamALabel": "One",
+              "teamBLabel": "Two",
+              "games": [
+                {
+                  "scoreA": 21,
+                  "scoreB": 19
+                },
+                {
+                  "scoreA": 21,
+                  "scoreB": 18
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "g_two",
+          "name": "Group B",
+          "teamIds": [
+            "tm_c",
+            "tm_d"
+          ],
+          "matches": [
+            {
+              "id": "m_g2",
+              "teamAId": "tm_c",
+              "teamBId": "tm_d",
+              "teamALabel": "Three",
+              "teamBLabel": "Four",
+              "games": [
+                {
+                  "scoreA": 15,
+                  "scoreB": 21
+                },
+                {
+                  "scoreA": 21,
+                  "scoreB": 17
+                },
+                {
+                  "scoreA": 23,
+                  "scoreB": 25
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "bracket": {
+        "rounds": [
+          "F"
+        ],
+        "matchesByRound": {
+          "F": [
+            {
+              "id": "m_f",
+              "teamAId": "tm_a",
+              "teamBId": "tm_d",
+              "teamALabel": "One",
+              "teamBLabel": "Four",
+              "slot": 0,
+              "games": [
+                {
+                  "scoreA": 21,
+                  "scoreB": 18
+                },
+                {
+                  "scoreA": 19,
+                  "scoreB": 21
+                },
+                {
+                  "scoreA": 21,
+                  "scoreB": 15
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "createdAt": 1700000000000,
+      "updatedAt": 1700100000000
+    }
+  ]
+}

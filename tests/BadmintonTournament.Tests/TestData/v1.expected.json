@@ -1,0 +1,372 @@
+{
+  "meta": {
+    "version": 3,
+    "updatedAt": null,
+    "defaults": {
+      "pointsToWin": 21,
+      "pointsCap": 30,
+      "gamesToWin": 2
+    }
+  },
+  "live": {
+    "currentMatchId": "m_g1",
+    "nextMatchId": null
+  },
+  "players": {
+    "p_one": {
+      "id": "p_one",
+      "name": "One",
+      "country": {
+        "code": "IN",
+        "name": "India"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_two": {
+      "id": "p_two",
+      "name": "Two",
+      "country": {
+        "code": "CN",
+        "name": "China"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_thr": {
+      "id": "p_thr",
+      "name": "Three",
+      "country": {
+        "code": "JP",
+        "name": "Japan"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "p_fou": {
+      "id": "p_fou",
+      "name": "Four",
+      "country": {
+        "code": "KR",
+        "name": "South Korea"
+      },
+      "photo": "",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "tournaments": {
+    "trn_v1": {
+      "id": "trn_v1",
+      "name": "V1 Tournament",
+      "type": "tournament",
+      "format": "singles",
+      "status": "live",
+      "rules": {
+        "pointsToWin": 21,
+        "pointsCap": 30,
+        "gamesToWin": 2
+      },
+      "teams": [
+        {
+          "id": "tm_a",
+          "seed": 1,
+          "label": "One",
+          "playerIds": [
+            "p_one"
+          ],
+          "playerNames": [
+            "One"
+          ]
+        },
+        {
+          "id": "tm_b",
+          "seed": 2,
+          "label": "Two",
+          "playerIds": [
+            "p_two"
+          ],
+          "playerNames": [
+            "Two"
+          ]
+        },
+        {
+          "id": "tm_c",
+          "seed": 3,
+          "label": "Three",
+          "playerIds": [
+            "p_thr"
+          ],
+          "playerNames": [
+            "Three"
+          ]
+        },
+        {
+          "id": "tm_d",
+          "seed": 4,
+          "label": "Four",
+          "playerIds": [
+            "p_fou"
+          ],
+          "playerNames": [
+            "Four"
+          ]
+        }
+      ],
+      "createdAt": 1700000000000,
+      "updatedAt": 1700100000000,
+      "teamCount": 4,
+      "groupIds": [
+        "g_one",
+        "g_two"
+      ],
+      "bracket": {
+        "rounds": [
+          "F"
+        ],
+        "matchIdsByRound": {
+          "F": [
+            "m_f"
+          ]
+        }
+      },
+      "matchIds": [
+        "m_g1",
+        "m_g2",
+        "m_f"
+      ]
+    }
+  },
+  "groups": {
+    "g_one": {
+      "id": "g_one",
+      "tournamentId": "trn_v1",
+      "name": "Group A",
+      "index": 0,
+      "teamIds": [
+        "tm_a",
+        "tm_b"
+      ],
+      "matchIds": [
+        "m_g1"
+      ]
+    },
+    "g_two": {
+      "id": "g_two",
+      "tournamentId": "trn_v1",
+      "name": "Group B",
+      "index": 1,
+      "teamIds": [
+        "tm_c",
+        "tm_d"
+      ],
+      "matchIds": [
+        "m_g2"
+      ]
+    }
+  },
+  "matches": {
+    "m_g1": {
+      "id": "m_g1",
+      "tournamentId": "trn_v1",
+      "tournamentName": "V1 Tournament",
+      "stage": "group",
+      "stageLabel": "Group A",
+      "teamA": {
+        "id": "tm_a",
+        "label": "One",
+        "seed": 1,
+        "players": [
+          {
+            "id": "p_one",
+            "name": "One",
+            "country": {
+              "code": "IN",
+              "name": "India"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "teamB": {
+        "id": "tm_b",
+        "label": "Two",
+        "seed": 2,
+        "players": [
+          {
+            "id": "p_two",
+            "name": "Two",
+            "country": {
+              "code": "CN",
+              "name": "China"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "games": [
+        {
+          "scoreA": 21,
+          "scoreB": 19,
+          "winner": "teamA"
+        },
+        {
+          "scoreA": 21,
+          "scoreB": 18,
+          "winner": "teamA"
+        }
+      ],
+      "currentGame": {
+        "index": 1,
+        "scoreA": 21,
+        "scoreB": 18
+      },
+      "gamesWonA": 2,
+      "gamesWonB": 0,
+      "complete": true,
+      "winnerTeamId": "tm_a",
+      "winnerLabel": "One",
+      "createdAt": 1778100000000,
+      "updatedAt": 1778100000000,
+      "groupId": "g_one"
+    },
+    "m_g2": {
+      "id": "m_g2",
+      "tournamentId": "trn_v1",
+      "tournamentName": "V1 Tournament",
+      "stage": "group",
+      "stageLabel": "Group B",
+      "teamA": {
+        "id": "tm_c",
+        "label": "Three",
+        "seed": 3,
+        "players": [
+          {
+            "id": "p_thr",
+            "name": "Three",
+            "country": {
+              "code": "JP",
+              "name": "Japan"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "teamB": {
+        "id": "tm_d",
+        "label": "Four",
+        "seed": 4,
+        "players": [
+          {
+            "id": "p_fou",
+            "name": "Four",
+            "country": {
+              "code": "KR",
+              "name": "South Korea"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "games": [
+        {
+          "scoreA": 15,
+          "scoreB": 21,
+          "winner": "teamB"
+        },
+        {
+          "scoreA": 21,
+          "scoreB": 17,
+          "winner": "teamA"
+        },
+        {
+          "scoreA": 23,
+          "scoreB": 25,
+          "winner": "teamB"
+        }
+      ],
+      "currentGame": {
+        "index": 2,
+        "scoreA": 23,
+        "scoreB": 25
+      },
+      "gamesWonA": 1,
+      "gamesWonB": 2,
+      "complete": true,
+      "winnerTeamId": "tm_d",
+      "winnerLabel": "Four",
+      "createdAt": 1778100000000,
+      "updatedAt": 1778100000000,
+      "groupId": "g_two"
+    },
+    "m_f": {
+      "id": "m_f",
+      "tournamentId": "trn_v1",
+      "tournamentName": "V1 Tournament",
+      "stage": "knockout",
+      "stageLabel": "Final",
+      "teamA": {
+        "id": "tm_a",
+        "label": "One",
+        "seed": 1,
+        "players": [
+          {
+            "id": "p_one",
+            "name": "One",
+            "country": {
+              "code": "IN",
+              "name": "India"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "teamB": {
+        "id": "tm_d",
+        "label": "Four",
+        "seed": 4,
+        "players": [
+          {
+            "id": "p_fou",
+            "name": "Four",
+            "country": {
+              "code": "KR",
+              "name": "South Korea"
+            },
+            "photo": ""
+          }
+        ]
+      },
+      "games": [
+        {
+          "scoreA": 21,
+          "scoreB": 18,
+          "winner": "teamA"
+        },
+        {
+          "scoreA": 19,
+          "scoreB": 21,
+          "winner": "teamB"
+        },
+        {
+          "scoreA": 21,
+          "scoreB": 15,
+          "winner": "teamA"
+        }
+      ],
+      "currentGame": {
+        "index": 2,
+        "scoreA": 21,
+        "scoreB": 15
+      },
+      "gamesWonA": 2,
+      "gamesWonB": 1,
+      "complete": true,
+      "winnerTeamId": "tm_a",
+      "winnerLabel": "One",
+      "createdAt": 1778100000000,
+      "updatedAt": 1778100000000,
+      "round": "F",
+      "slot": 0
+    }
+  }
+}
