@@ -68,6 +68,53 @@ Then open `http://localhost:5120`. ASP.NET serves the React SPA from `wwwroot/` 
 
 The `BuildSpa` MSBuild target runs `npm install` and `npm run build` automatically during publish, so a fresh clone needs no extra steps beyond the `dotnet publish` command.
 
+## Building for Distribution
+
+`Build/build-release.ps1` produces the client-shippable zip. One command, end-to-end:
+
+```powershell
+./Build/build-release.ps1
+```
+
+What it does:
+
+1. Wipes `dist/`.
+2. Builds the production SPA (`npm run build` in `BadmintonTournament.Server/ClientApp/`).
+3. Publishes the server self-contained for `win-x64` with `PublishSingleFile=true`, `PublishReadyToRun=true`, `DebugType=None` (no `.pdb`).
+4. Reorganizes the publish output into `dist/Badminton App/`, an allowlisted folder containing **exactly** these six entries — anything else fails the build:
+
+   ```
+   badminton-tournament.exe   single-file .exe (renamed from BadmintonTournament.Server.exe)
+   wwwroot/                   built React SPA
+   config.json                user-editable config (port/host + Persistence block)
+   start.bat                  launcher: opens browser + runs .exe in console
+   README.txt                 user-facing docs only — no dev/.NET/npm content
+   LICENSE.txt                placeholder licence
+   ```
+
+5. Sweeps recursively for forbidden extensions (`.cs`, `.csproj`, `.tsx`, `.ts`, `.jsx`, `.pdb`, `.user`, `.editorconfig`) and aborts if any leak through.
+6. Compresses to `dist/Badminton-App-<version>.zip`. Reports the staged folder size and the zip size.
+
+The `start.bat`, `README.txt`, `LICENSE.txt`, and `config.json` templates live inline at the top of `build-release.ps1` — the script is the single source of truth for everything that ships. Edit there, re-run, ship the new zip.
+
+### Versioning
+
+The zip name embeds the contents of the `VERSION` file at the repo root (currently `v1.0.0`). The version also appears in the README.txt header. To cut a new release:
+
+1. Edit `VERSION` (e.g. `v1.1.0`).
+2. Re-run `Build/build-release.ps1`.
+3. The zip emerges as `dist/Badminton-App-v1.1.0.zip`.
+
+`dist/` is gitignored — the zip is built on demand, never committed.
+
+### What the client never sees
+
+Nothing under `BadmintonTournament.Server/` (the `.cs`, `.csproj`, `Properties/`, `appsettings.json`, etc.) lands in the staged folder. The single-file publish bundles every assembly + the .NET runtime into the .exe, so the SPA in `wwwroot/` is the only directory that ships next to it. The pre-zip allowlist + blocklist are belt-and-braces against accidental future leaks.
+
+### Skipping the zip
+
+`./Build/build-release.ps1 -SkipZip` stops after producing `dist/Badminton App/` — useful for spot-checks during pipeline edits.
+
 ## Wasp3D Flag Paths
 
 Every `/api/wasp/*` endpoint that surfaces a country flag emits a `flagPath` field. The value is a Windows-style file path constructed entirely from `Persistence.Assets.Flags` config — the server never reads or serves the flag image itself; the Wasp3D rendering machine does, off the path it's handed. (Web overlays that want a CDN URL can compose `https://flagcdn.com/w80/<code>.png` from the country code.)

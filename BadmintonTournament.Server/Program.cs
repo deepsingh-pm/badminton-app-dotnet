@@ -4,6 +4,24 @@ using BadmintonTournament.Server.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsProduction())
+{
+    // Anchor every relative path (config.json, ./scoring-output, etc.) to
+    // the directory that contains the .exe — not whatever cwd the user
+    // launched from. start.bat already cds into %~dp0, this is belt-and-
+    // braces for users who launch the .exe directly from a shortcut.
+    var exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+    builder.Environment.ContentRootPath = exeDir;
+    builder.Configuration.AddJsonFile(Path.Combine(exeDir, "config.json"), optional: true, reloadOnChange: false);
+
+    // Top-level port/host in config.json win over Urls/launchSettings — this
+    // is the single knob the client README documents (port 3000 by default,
+    // host 127.0.0.1 → switch to 0.0.0.0 for LAN access).
+    var port = builder.Configuration.GetValue<int?>("port") ?? 3000;
+    var host = builder.Configuration.GetValue<string>("host") ?? "127.0.0.1";
+    builder.WebHost.UseUrls($"http://{host}:{port}");
+}
+
 builder.Services.AddOpenApi();
 
 builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
