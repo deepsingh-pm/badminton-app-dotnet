@@ -31,6 +31,7 @@ public sealed class PersistenceOptions
 public sealed class AssetsOptions
 {
     public FlagsOptions Flags { get; set; } = new();
+    public PhotosOptions Photos { get; set; } = new();
 }
 
 public sealed class FlagsOptions
@@ -41,4 +42,14 @@ public sealed class FlagsOptions
     public string Wasp3dPath { get; set; } = @"X:\Wasp3D\Textures\Flags";
     public string FilenameKey { get; set; } = "name";
     public string Extension { get; set; } = "png";
+}
+
+public sealed class PhotosOptions
+{
+    // Same Wasp3dPath casing trick as FlagsOptions.
+    // FilenameKey defaults to "id" (player IDs are unique across the roster);
+    // "name" works for casual setups but breaks if two players share a name.
+    public string Wasp3dPath { get; set; } = @"X:\Wasp3D\Textures\Players";
+    public string FilenameKey { get; set; } = "id";
+    public string Extension { get; set; } = "jpg";
 }

@@ -148,6 +148,90 @@ Switch `Extension` to `"tga"` and: `"X:\\Wasp3D\\Textures\\Flags\\India.tga"`.
 - Changing `Wasp3dPath` requires a server restart (config is read at startup).
 - The same path string is also visible in the SQLite export's `Matches.teamA/BCountry` columns? — No: SQLite carries `country` codes only. `flagPath` is a Wasp-view-only construct; SQL consumers compose their own paths if they need them.
 
+## Wasp3D Player Photos
+
+Parallel to flag paths: every `/api/wasp/*` endpoint that exposes per-player data emits a `photoPath` field templated from `Persistence.Assets.Photos` config. The server never reads or serves the photo file — the rendering machine does, off the path it's handed. Photos are stored as files on a network drive, identified by player ID (or name, depending on `FilenameKey`).
+
+The existing `Player.photo` field on master state — the operator-uploaded inline base64 data URL — is unchanged and orthogonal. `photoPath` is the new file-path channel; `photo` is the legacy inline channel. Both ship side by side on `/api/wasp/players/{pid}`.
+
+### Resolution rule
+
+```
+photoPath = "<wasp3dPath>\<filenameValue>.<extension>"
+
+filenameValue =
+  player.id     when FilenameKey = "id"   (default)
+  player.name   when FilenameKey = "name"
+
+empty string   when the chosen filenameValue is null or empty
+```
+
+Same single-backslash convention as flags: it's the literal Windows separator and shows up as `\\` only when JSON-escaped on the wire.
+
+### Configuration keys
+
+`appsettings.json` → `Persistence.Assets.Photos`:
+
+```json
+{
+  "Wasp3dPath": "X:\\Wasp3D\\Textures\\Players",
+  "FilenameKey": "id",
+  "Extension":   "jpg"
+}
+```
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `Wasp3dPath` | string | `X:\Wasp3D\Textures\Players` | Directory the rendering machine will read photo images from. Backslash-escape inside JSON. No trailing separator. |
+| `FilenameKey` | `"id"` \| `"name"` | `"id"` | Which property of the player object becomes the filename stem. `"id"` (default, recommended for production) produces `p_hg9yohfa.jpg` — globally unique. `"name"` produces `Alice.jpg` — fine for casual setups, but breaks if two players share a name. |
+| `Extension` | string | `"jpg"` | Filename extension, no leading dot. |
+
+### Worked example
+
+Given the default config above and a player:
+
+```json
+{ "id": "p_hg9yohfa", "name": "Alice", "country": { "code": "IN", "name": "India" } }
+```
+
+The resulting `photoPath` (as it appears in `/api/wasp/*` payloads, JSON-escaped on the wire):
+
+```
+"X:\\Wasp3D\\Textures\\Players\\p_hg9yohfa.jpg"
+```
+
+Switch `FilenameKey` to `"name"` and the same player resolves to:
+
+```
+"X:\\Wasp3D\\Textures\\Players\\Alice.jpg"
+```
+
+Switch `Extension` to `"png"` and: `"X:\\Wasp3D\\Textures\\Players\\p_hg9yohfa.png"`.
+
+### Where photoPath appears
+
+| Endpoint | photoPath locations |
+|---|---|
+| `GET /api/wasp/current-match` | every `teamA.players[].photoPath`, every `teamB.players[].photoPath` |
+| `GET /api/wasp/upcoming` | every `matches[].teamAPlayers[].photoPath`, every `matches[].teamBPlayers[].photoPath` |
+| `GET /api/wasp/bracket/{tid}` | every round's every `matches[].teamAPlayers[].photoPath`, `teamBPlayers[].photoPath` |
+| `GET /api/wasp/standings/{gid}` | none — standings rows are team-level only |
+| `GET /api/wasp/players/{pid}` | top-level `photoPath` (alongside top-level `flagPath` and the inline base64 `photo`) |
+
+The `teamAPlayers` / `teamBPlayers` arrays in `upcoming` and `bracket` are new shapes — each entry is `{ id, name, photoPath }`. Per-player `flagPath` is deliberately *not* added to those views; team-level `teamAFlagPath` / `teamBFlagPath` already covers the per-team flag binding.
+
+### Edge cases
+
+- **Player with no uploaded photo file**: `photoPath` is still emitted (the path templates whether or not the file exists). Wasp3D scenes are expected to fall back to a placeholder texture when the file is missing — same pattern as flags.
+- **Player with empty name** + `FilenameKey="name"`: `photoPath` is `""` (parallel to the empty-country/empty-flag case). Switching to `FilenameKey="id"` always produces a non-empty path because every player has an id.
+- **Inline `Player.photo` base64 still present**: untouched. `/api/wasp/players/{pid}` carries both `photoPath` (file path) and `photo` (inline data URL). Scenes pick whichever channel they bind to.
+
+### Operational notes
+
+- The server never opens the photo file — it just templates the path string. A misspelled `Wasp3dPath` won't fail the API; the Wasp3D scene will render a missing-asset placeholder.
+- Changing `Wasp3dPath` requires a server restart (config is read at startup).
+- `photoPath` does not appear in the SQLite export. SQL consumers compose their own paths from the player `id` column (which is canonical) if they need to bind to photos.
+
 ## SQLite Export
 
 Every successful master-state write also regenerates a sibling SQLite file at `<outputDirectory>/badminton-export.db`. The JSON master is the source of truth; the SQLite file is a derived, read-only analytical view — wiped and rebuilt from scratch on each write inside a single transaction, then atomically swapped over the live file via a `<file>.tmp.<pid>.<ms>` rename. A failed export is logged but never fails the JSON write.

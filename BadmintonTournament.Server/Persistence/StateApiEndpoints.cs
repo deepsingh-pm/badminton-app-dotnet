@@ -293,7 +293,8 @@ public static class StateApiEndpoints
     private static async Task<IResult> WaspCurrentMatch(MasterStateRepository repo, CancellationToken ct)
     {
         var state = await repo.ReadAsync(ct);
-        var view = WaspViews.BuildCurrentMatchView(state, repo.Options.Assets.Flags);
+        var assets = repo.Options.Assets;
+        var view = WaspViews.BuildCurrentMatchView(state, assets.Flags, assets.Photos);
         return Results.Json(view, repo.HttpJsonOptions);
     }
 
@@ -309,7 +310,8 @@ public static class StateApiEndpoints
         limit = Math.Min(20, Math.Max(1, limit));
 
         var state = await repo.ReadAsync(ct);
-        var view = WaspViews.BuildUpcomingView(state, limit, repo.Options.Assets.Flags);
+        var assets = repo.Options.Assets;
+        var view = WaspViews.BuildUpcomingView(state, limit, assets.Flags, assets.Photos);
         return Results.Json(view, repo.HttpJsonOptions);
     }
 
@@ -317,7 +319,8 @@ public static class StateApiEndpoints
     {
         if (!IdValidation.IsValid(tournamentId)) return InvalidId();
         var state = await repo.ReadAsync(ct);
-        var view = WaspViews.BuildBracketView(state, tournamentId, repo.Options.Assets.Flags);
+        var assets = repo.Options.Assets;
+        var view = WaspViews.BuildBracketView(state, tournamentId, assets.Flags, assets.Photos);
         if (view is null) return NotFound();
         return Results.Json(view, repo.HttpJsonOptions);
     }
@@ -326,7 +329,8 @@ public static class StateApiEndpoints
     {
         if (!IdValidation.IsValid(groupId)) return InvalidId();
         var state = await repo.ReadAsync(ct);
-        var view = WaspViews.BuildStandingsView(state, groupId, repo.Options.Assets.Flags);
+        var assets = repo.Options.Assets;
+        var view = WaspViews.BuildStandingsView(state, groupId, assets.Flags, assets.Photos);
         if (view is null) return NotFound();
         return Results.Json(view, repo.HttpJsonOptions);
     }
@@ -335,7 +339,8 @@ public static class StateApiEndpoints
     {
         if (!IdValidation.IsValid(playerId)) return InvalidId();
         var state = await repo.ReadAsync(ct);
-        var view = WaspViews.BuildPlayerView(state, playerId, repo.Options.Assets.Flags);
+        var assets = repo.Options.Assets;
+        var view = WaspViews.BuildPlayerView(state, playerId, assets.Flags, assets.Photos);
         if (view is null) return NotFound();
         return Results.Json(view, repo.HttpJsonOptions);
     }

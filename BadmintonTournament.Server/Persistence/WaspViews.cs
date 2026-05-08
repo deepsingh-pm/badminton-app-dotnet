@@ -29,7 +29,7 @@ namespace BadmintonTournament.Server.Persistence;
 //     label, seed,
 //     country,                      // ISO-2 code (e.g. "IN") — empty when team is mixed-country
 //     flagPath,                     // wasp3d Windows file path; empty when mixed-country
-//     players: [ { id, name, flagPath } ]
+//     players: [ { id, name, flagPath, photoPath } ]
 //   }
 //
 // /api/wasp/upcoming?limit=N
@@ -38,6 +38,7 @@ namespace BadmintonTournament.Server.Persistence;
 //       matchId, tournamentId, tournamentName, stage, stageLabel,
 //       teamALabel, teamACountry, teamAFlagPath, teamASeed,
 //       teamBLabel, teamBCountry, teamBFlagPath, teamBSeed,
+//       teamAPlayers, teamBPlayers,     // [{ id, name, photoPath }]
 //     } ]
 //   }
 //
@@ -50,6 +51,7 @@ namespace BadmintonTournament.Server.Persistence;
 //         matchId, stageLabel, slot, status,
 //         teamALabel, teamACountry, teamAFlagPath, teamASeed,
 //         teamBLabel, teamBCountry, teamBFlagPath, teamBSeed,
+//         teamAPlayers, teamBPlayers,   // [{ id, name, photoPath }]
 //         score,                          // "21-15, 18-21, 21-19"
 //         game1, game2, game3,            // { scoreA, scoreB }
 //         gamesWonA, gamesWonB,
@@ -66,10 +68,11 @@ namespace BadmintonTournament.Server.Persistence;
 //       P, W, L, GF, GA, GD, PF, PA, PD
 //     } ]
 //   }
+//   (no photoPath — standings rows are team-level only.)
 //
 // /api/wasp/players/{playerId}
 //   {
-//     playerId, name, country, flagPath, photo,
+//     playerId, name, country, flagPath, photoPath, photo,
 //     stats: { matchesPlayed, matchesWon, matchesLost, winRate,
 //              gamesWon, gamesLost, pointsScored, pointsConceded },
 //     recentMatches: [ {
@@ -78,6 +81,10 @@ namespace BadmintonTournament.Server.Persistence;
 //       result, score, completedAt,
 //     } ]
 //   }
+//
+//   `photoPath` is the templated network-drive file path (parallel to
+//   flagPath). `photo` is the existing inline base64 data URL the operator
+//   may have uploaded via the web UI — orthogonal channel, kept untouched.
 //
 // ============================================================================
 // What was dropped and why
@@ -98,13 +105,17 @@ namespace BadmintonTournament.Server.Persistence;
 //                                  bind individual player names already
 //                                  read players[i].name directly.
 //   per-player country / countryName / flagURL / photo (in current-match)
-//                                — flagPath stays on each player. country
-//                                  belongs at the team level (or empty for
-//                                  mixed-country); photo wasn't bound by
-//                                  any current scene.
+//                                — flagPath + photoPath stay on each
+//                                  player. country belongs at the team
+//                                  level (or empty for mixed-country);
+//                                  the inline base64 `photo` was dropped
+//                                  in favour of the templated `photoPath`
+//                                  string (added 2026-05) — scenes bind
+//                                  the path, the rendering machine reads
+//                                  the file off the network drive.
 internal static class WaspViews
 {
-    public static object BuildCurrentMatchView(MasterState state, FlagsOptions flags)
+    public static object BuildCurrentMatchView(MasterState state, FlagsOptions flags, PhotosOptions photos)
     {
         var id = state.Live.CurrentMatchId;
         Match? m = (id is not null && state.Matches.TryGetValue(id, out var found)) ? found : null;
@@ -119,8 +130,8 @@ internal static class WaspViews
                 stageLabel = "",
                 status = "none",
                 updatedAt = (string?)null,
-                teamA = TeamForView(null, flags),
-                teamB = TeamForView(null, flags),
+                teamA = TeamForView(null, flags, photos),
+                teamB = TeamForView(null, flags, photos),
                 game1 = EmptyGame(),
                 game2 = EmptyGame(),
                 game3 = EmptyGame(),
@@ -139,8 +150,8 @@ internal static class WaspViews
             };
         }
 
-        var teamA = TeamForView(m.TeamA, flags);
-        var teamB = TeamForView(m.TeamB, flags);
+        var teamA = TeamForView(m.TeamA, flags, photos);
+        var teamB = TeamForView(m.TeamB, flags, photos);
         var winnerSide = m.WinnerTeamId is null
             ? null
             : (m.WinnerTeamId == m.TeamA?.Id ? "A" : "B");
@@ -189,7 +200,7 @@ internal static class WaspViews
         };
     }
 
-    public static object BuildUpcomingView(MasterState state, int limit, FlagsOptions flags)
+    public static object BuildUpcomingView(MasterState state, int limit, FlagsOptions flags, PhotosOptions photos)
     {
         var all = state.Matches.Values.ToList();
         // "Unstarted" = not complete AND zero points across all games.
@@ -204,8 +215,8 @@ internal static class WaspViews
             count = picked.Count,
             matches = picked.Select(m =>
             {
-                var a = TeamForViewRecord(m.TeamA, flags);
-                var b = TeamForViewRecord(m.TeamB, flags);
+                var a = TeamForViewRecord(m.TeamA, flags, photos);
+                var b = TeamForViewRecord(m.TeamB, flags, photos);
                 return new
                 {
                     matchId = m.Id,
@@ -215,12 +226,17 @@ internal static class WaspViews
                     stageLabel = m.StageLabel ?? "",
                     teamALabel = a.Label, teamACountry = a.Country, teamAFlagPath = a.FlagPath, teamASeed = a.Seed,
                     teamBLabel = b.Label, teamBCountry = b.Country, teamBFlagPath = b.FlagPath, teamBSeed = b.Seed,
+                    // Per-player photoPath only — flagPath stays at team level
+                    // here (the trim decision); team-level photo doesn't exist
+                    // (photos are intrinsically per-player).
+                    teamAPlayers = PlayerPhotoSummaries(a),
+                    teamBPlayers = PlayerPhotoSummaries(b),
                 };
             }).ToList(),
         };
     }
 
-    public static object? BuildBracketView(MasterState state, string tournamentId, FlagsOptions flags)
+    public static object? BuildBracketView(MasterState state, string tournamentId, FlagsOptions flags, PhotosOptions photos)
     {
         if (!state.Tournaments.TryGetValue(tournamentId, out var t)) return null;
         var rounds = t.Bracket?.Rounds ?? new List<string>();
@@ -241,8 +257,8 @@ internal static class WaspViews
                     .Where(m => m is not null)
                     .Select(m =>
                     {
-                        var a = TeamForViewRecord(m!.TeamA, flags);
-                        var b = TeamForViewRecord(m.TeamB, flags);
+                        var a = TeamForViewRecord(m!.TeamA, flags, photos);
+                        var b = TeamForViewRecord(m.TeamB, flags, photos);
                         return new
                         {
                             matchId = m.Id,
@@ -251,6 +267,8 @@ internal static class WaspViews
                             status = MatchStatus(m),
                             teamALabel = a.Label, teamACountry = a.Country, teamAFlagPath = a.FlagPath, teamASeed = a.Seed,
                             teamBLabel = b.Label, teamBCountry = b.Country, teamBFlagPath = b.FlagPath, teamBSeed = b.Seed,
+                            teamAPlayers = PlayerPhotoSummaries(a),
+                            teamBPlayers = PlayerPhotoSummaries(b),
                             score = MatchScoreText(m),
                             game1 = ScoreOnly(m, 0),
                             game2 = ScoreOnly(m, 1),
@@ -274,8 +292,12 @@ internal static class WaspViews
         };
     }
 
-    public static object? BuildStandingsView(MasterState state, string groupId, FlagsOptions flags)
+    // photos param accepted for caller-site uniformity; standings rows are
+    // strictly team-level (no per-player photoPath). The negative is locked
+    // by Standings_view_has_no_photoPath_field in PhotoPathResolutionTests.
+    public static object? BuildStandingsView(MasterState state, string groupId, FlagsOptions flags, PhotosOptions photos)
     {
+        _ = photos;
         if (!state.Groups.TryGetValue(groupId, out var g)) return null;
         if (!state.Tournaments.TryGetValue(g.TournamentId, out var t)) return null;
 
@@ -365,7 +387,7 @@ internal static class WaspViews
         };
     }
 
-    public static object? BuildPlayerView(MasterState state, string playerId, FlagsOptions flags)
+    public static object? BuildPlayerView(MasterState state, string playerId, FlagsOptions flags, PhotosOptions photos)
     {
         if (!state.Players.TryGetValue(playerId, out var p)) return null;
 
@@ -395,7 +417,7 @@ internal static class WaspViews
             }
 
             var opponentTeam = onA ? m.TeamB : m.TeamA;
-            var opp = TeamForViewRecord(opponentTeam, flags);
+            var opp = TeamForViewRecord(opponentTeam, flags, photos);
             var score = string.Join(", ", m.Games.Select(g => onA ? $"{g.ScoreA}-{g.ScoreB}" : $"{g.ScoreB}-{g.ScoreA}"));
 
             recent.Add(new RecentMatch
@@ -421,6 +443,7 @@ internal static class WaspViews
             name = p.Name,
             country = country?.Code ?? "",
             flagPath = FlagPathFor(country, flags),
+            photoPath = PhotoPathFor(p.Id, p.Name, photos),
             photo = p.Photo ?? "",
             stats = new
             {
@@ -461,6 +484,20 @@ internal static class WaspViews
         return $"{flags.Wasp3dPath}\\{filenameValue}.{flags.Extension}";
     }
 
+    // Parallel to FlagPathFor: id by default, name when configured.
+    // Takes id+name (not Player) — the per-match snapshot is TeamPlayer,
+    // not the top-level Player record, and id+name is the common shape
+    // both expose. No file existence check; Wasp3D scenes fall back to a
+    // placeholder texture if the file isn't on the network drive.
+    public static string PhotoPathFor(string? id, string? name, PhotosOptions photos)
+    {
+        var filenameValue = string.Equals(photos.FilenameKey, "name", StringComparison.OrdinalIgnoreCase)
+            ? name
+            : id;
+        if (string.IsNullOrEmpty(filenameValue)) return "";
+        return $"{photos.Wasp3dPath}\\{filenameValue}.{photos.Extension}";
+    }
+
     public static Country? TeamSharedCountry(MatchTeam? team)
     {
         if (team is null) return null;
@@ -483,7 +520,7 @@ internal static class WaspViews
         return anyPoints ? "live" : "scheduled";
     }
 
-    private static TeamView TeamForViewRecord(MatchTeam? team, FlagsOptions flags)
+    private static TeamView TeamForViewRecord(MatchTeam? team, FlagsOptions flags, PhotosOptions photos)
     {
         if (team is null) return TeamView.Tbd;
         var players = team.Players.Select(p => new TeamPlayerView
@@ -491,6 +528,7 @@ internal static class WaspViews
             Id = p.Id,
             Name = p.Name,
             FlagPath = FlagPathFor(p.Country, flags),
+            PhotoPath = PhotoPathFor(p.Id, p.Name, photos),
         }).ToList();
         var shared = TeamSharedCountry(team);
         return new TeamView
@@ -503,9 +541,21 @@ internal static class WaspViews
         };
     }
 
-    private static object TeamForView(MatchTeam? team, FlagsOptions flags)
+    // {id, name, photoPath} per player — the shape upcoming + bracket emit
+    // for teamAPlayers / teamBPlayers. flagPath deliberately omitted at the
+    // per-player level in those views (kept at team level only — matches
+    // the existing trim decision; no behaviour change for flag bindings).
+    private static List<object> PlayerPhotoSummaries(TeamView v)
+        => v.Players.Select(p => (object)new
+        {
+            id = p.Id,
+            name = p.Name,
+            photoPath = p.PhotoPath,
+        }).ToList();
+
+    private static object TeamForView(MatchTeam? team, FlagsOptions flags, PhotosOptions photos)
     {
-        var v = TeamForViewRecord(team, flags);
+        var v = TeamForViewRecord(team, flags, photos);
         return new
         {
             label = v.Label,
@@ -517,6 +567,7 @@ internal static class WaspViews
                 id = p.Id,
                 name = p.Name,
                 flagPath = p.FlagPath,
+                photoPath = p.PhotoPath,
             }).ToList(),
         };
     }
@@ -611,5 +662,6 @@ internal static class WaspViews
         public required string Id { get; init; }
         public required string Name { get; init; }
         public required string FlagPath { get; init; }
+        public required string PhotoPath { get; init; }
     }
 }

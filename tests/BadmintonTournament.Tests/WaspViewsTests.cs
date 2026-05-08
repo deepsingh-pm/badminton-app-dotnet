@@ -161,7 +161,8 @@ public sealed class WaspViewsTests : IClassFixture<WaspViewsTests.SeededFactory>
     public async Task Wasp_team_view_carries_only_the_canonical_fields_from_the_schema()
     {
         // Locks down the trimmed shape — countryName / flagURL / playersText
-        // were dropped, per-player got reduced to {id, name, flagPath}.
+        // were dropped, per-player is {id, name, flagPath, photoPath}
+        // (photoPath added 2026-05 alongside the assets.photos config).
         // Adding any field back here is a deliberate schema change that
         // should fail this test until intentionally updated.
         var node = await GetJson("/api/wasp/current-match");
@@ -171,7 +172,7 @@ public sealed class WaspViewsTests : IClassFixture<WaspViewsTests.SeededFactory>
             teamA.Select(kv => kv.Key).ToArray());
         var firstPlayer = teamA["players"]![0]!.AsObject();
         Assert.Equal(
-            new[] { "id", "name", "flagPath" },
+            new[] { "id", "name", "flagPath", "photoPath" },
             firstPlayer.Select(kv => kv.Key).ToArray());
     }
 
