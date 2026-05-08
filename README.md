@@ -68,6 +68,86 @@ Then open `http://localhost:5120`. ASP.NET serves the React SPA from `wwwroot/` 
 
 The `BuildSpa` MSBuild target runs `npm install` and `npm run build` automatically during publish, so a fresh clone needs no extra steps beyond the `dotnet publish` command.
 
+## Wasp3D Flag Paths
+
+Every `/api/wasp/*` endpoint that surfaces a country flag emits a `flagPath` field. The value is a Windows-style file path constructed entirely from `Persistence.Assets.Flags` config — the server never reads or serves the flag image itself; the Wasp3D rendering machine does, off the path it's handed. (Web overlays that want a CDN URL can compose `https://flagcdn.com/w80/<code>.png` from the country code.)
+
+### Resolution rule
+
+```
+flagPath = "<wasp3dPath>\<filenameValue>.<extension>"
+
+filenameValue =
+  country.name   when FilenameKey = "name"   (default)
+  country.code   when FilenameKey = "code"
+
+empty string   when country is null OR the chosen filenameValue is empty
+```
+
+The single backslash between `<wasp3dPath>` and `<filenameValue>` is intentional — it's the literal Windows path separator. (When emitted through JSON it appears as `\\` on the wire because JSON requires backslash escaping; once parsed, it's a single `\`.)
+
+### Configuration keys
+
+`appsettings.json` → `Persistence.Assets.Flags`:
+
+```json
+{
+  "Wasp3dPath": "X:\\Wasp3D\\Textures\\Flags",
+  "FilenameKey": "name",
+  "Extension":   "png"
+}
+```
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `Wasp3dPath` | string | `X:\Wasp3D\Textures\Flags` | Directory the rendering machine will read flag images from. Backslash-escape inside JSON. No trailing separator. |
+| `FilenameKey` | `"name"` \| `"code"` | `"name"` | Which property of the country object becomes the filename stem. `"name"` produces `India.png`; `"code"` produces `IN.png`. |
+| `Extension` | string | `"png"` | Filename extension, no leading dot. |
+
+### Worked example
+
+Given the default config above and a player whose country is:
+
+```json
+{ "code": "IN", "name": "India" }
+```
+
+The resulting `flagPath` (as it appears in `/api/wasp/*` payloads, JSON-escaped on the wire):
+
+```
+"X:\\Wasp3D\\Textures\\Flags\\India.png"
+```
+
+Switch `FilenameKey` to `"code"` and the same player resolves to:
+
+```
+"X:\\Wasp3D\\Textures\\Flags\\IN.png"
+```
+
+Switch `Extension` to `"tga"` and: `"X:\\Wasp3D\\Textures\\Flags\\India.tga"`.
+
+### Where flagPath appears
+
+| Endpoint | flagPath locations |
+|---|---|
+| `GET /api/wasp/current-match` | `teamA.flagPath`, `teamB.flagPath`, every `teamA.players[].flagPath`, every `teamB.players[].flagPath` |
+| `GET /api/wasp/upcoming` | every `matches[].teamAFlagPath`, every `matches[].teamBFlagPath` |
+| `GET /api/wasp/bracket/{tid}` | every round's every `matches[].teamAFlagPath`, every `matches[].teamBFlagPath` |
+| `GET /api/wasp/standings/{gid}` | every `rows[].teamFlagPath` |
+| `GET /api/wasp/players/{pid}` | top-level `flagPath` and every `recentMatches[].opponentFlagPath` |
+
+### Edge cases
+
+- **Mixed-country doubles team** (e.g. an Indian + Japanese pair): the team-level `flagPath` and `country` are both empty strings — there's no single flag for a mixed pair. Per-player `flagPath` values are still populated individually, so a scene that wants to show two side-by-side flags binds `players[0].flagPath` and `players[1].flagPath`.
+- **Player with `country: null`**: `flagPath` is `""` everywhere it would normally appear for that player. `country` (the code) is also `""`.
+- **Country code present but missing from the COUNTRY_NAMES table**: the configured key still applies; if `FilenameKey="name"` and the lookup fails, `name` falls back to the code. Add new entries to `Persistence/Countries.cs` (and the matching frontend `lib/countries.ts`) to keep both sides in sync.
+
+### Operational notes
+
+- The server never opens the flag file — it just templates the path string. A misspelled `Wasp3dPath` won't fail the API; the Wasp3D scene will just render a missing-asset placeholder.
+- Changing `Wasp3dPath` requires a server restart (config is read at startup).
+- The same path string is also visible in the SQLite export's `Matches.teamA/BCountry` columns? — No: SQLite carries `country` codes only. `flagPath` is a Wasp-view-only construct; SQL consumers compose their own paths if they need them.
+
 ## SQLite Export
 
 Every successful master-state write also regenerates a sibling SQLite file at `<outputDirectory>/badminton-export.db`. The JSON master is the source of truth; the SQLite file is a derived, read-only analytical view — wiped and rebuilt from scratch on each write inside a single transaction, then atomically swapped over the live file via a `<file>.tmp.<pid>.<ms>` rename. A failed export is logged but never fails the JSON write.
