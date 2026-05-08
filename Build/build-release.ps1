@@ -112,6 +112,20 @@ REM is missing or unparseable. PowerShell ships with every supported Windows.
 set "PORT=3000"
 for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try { ([int](Get-Content -Raw config.json | ConvertFrom-Json).port) } catch { 3000 }"`) do set "PORT=%%i"
 
+REM Kill any orphaned previous-run server before launching a new one. Two
+REM passes: anything bound to the configured port, then anything matching
+REM the .exe name (catches mid-startup processes not yet bound). Both are
+REM silent no-ops if nothing matches. Brief sleep lets Windows release
+REM the socket before the new instance tries to bind.
+echo Checking for previous server instances...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Id (Get-NetTCPConnection -LocalPort %PORT% -ErrorAction SilentlyContinue).OwningProcess -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue" >nul 2>&1
+powershell -NoProfile -Command "Get-Process badminton-tournament -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue" >nul 2>&1
+REM .exe suffix forces Windows lookup -- prevents a stray "timeout" alias on
+REM PATH (e.g. GNU coreutils via Git Bash) from intercepting and breaking us.
+timeout.exe /t 1 /nobreak >nul
+
+echo Starting Badminton Tournament Server on port %PORT%...
+
 REM Open the default browser after a short delay (detached so we proceed
 REM straight to launching the server below).
 start "" /b powershell -NoProfile -Command "Start-Sleep -Seconds 2; Start-Process 'http://localhost:!PORT!/'"
@@ -144,6 +158,10 @@ function Write-ClientReadme([string]$Path, [string]$Version) {
         '',
         '  To stop: close the browser tab AND the console window.',
         '  Closing the console window is what actually stops the server.',
+        '',
+        '  Note: launching start.bat will automatically close any',
+        '  previous instance of the server. If you have manually started',
+        '  another web server on the same port, it will also be stopped.',
         '',
         '',
         'HOW IT WORKS',
