@@ -1,6 +1,6 @@
 import { Camera, Globe, X } from 'lucide-react';
 import { useEffect, useRef, type ChangeEvent, type MouseEvent } from 'react';
-import { COUNTRIES, countryCode } from '../lib/countries';
+import { COUNTRIES_SORTED, countryCode } from '../lib/countries';
 import { compressImageFile } from '../lib/image';
 import type { Player } from '../types';
 import { Avatar } from './Avatar';
@@ -112,7 +112,7 @@ export function PlayerInputBlock({
           title="Country"
         >
           <option value="">— Country —</option>
-          {COUNTRIES.map((c) => (
+          {COUNTRIES_SORTED.map((c) => (
             <option key={c.code} value={c.code}>
               {c.code} · {c.name}
             </option>

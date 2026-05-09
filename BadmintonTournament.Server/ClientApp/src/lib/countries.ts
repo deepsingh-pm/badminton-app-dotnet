@@ -54,6 +54,15 @@ export const COUNTRIES: ReadonlyArray<Country> = [
   { code: 'NZ', name: 'New Zealand' },
 ];
 
+// Alphabetical-by-name view of COUNTRIES for any UI that renders the list
+// to a human (e.g. the player-setup country dropdown). Case- and diacritic-
+// insensitive so "Türkiye" sorts adjacent to "T..." entries rather than at
+// the end of the Latin range. Computed once at module load — the source
+// list is static, so this is cheap and avoids re-sorting per render.
+export const COUNTRIES_SORTED: ReadonlyArray<Country> = [...COUNTRIES].sort(
+  (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+);
+
 export const COUNTRY_BY_CODE: Record<string, Country> = Object.fromEntries(
   COUNTRIES.map((c) => [c.code, c]),
 );
