@@ -1,12 +1,14 @@
 import { ChevronLeft, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
+import { LiveIndicator } from '../components/LiveIndicator';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
 import { makeResolveContext, resolvePlayer, uploadInlinePhotos } from '../lib/playerResolver';
 import { DEFAULT_RULES } from '../lib/scoring';
 import { loadDefaults, loadPlayers, savePlayer, saveTournament } from '../lib/storage';
 import { uid } from '../lib/uid';
+import type { LiveStatus } from '../realtime';
 import type { Player, Rules } from '../types';
 import type { WorkingTournament } from '../lib/pack';
 
@@ -25,9 +27,11 @@ const blankSide = (): SideForm => ({
 });
 
 export function DayMatchSetupScreen({
+  liveStatus,
   onCancel,
   onCreated,
 }: {
+  liveStatus: LiveStatus;
   onCancel: () => void;
   onCreated: (t: WorkingTournament, matchId: string) => void;
 }) {
@@ -203,6 +207,9 @@ export function DayMatchSetupScreen({
         >
           <Zap className="w-5 h-5" /> Start Scoring
         </button>
+        <footer className="mt-8 flex justify-end">
+          <LiveIndicator status={liveStatus} />
+        </footer>
       </div>
     </div>
   );

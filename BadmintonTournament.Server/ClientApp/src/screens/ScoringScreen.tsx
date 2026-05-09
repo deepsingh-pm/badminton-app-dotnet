@@ -3,18 +3,21 @@ import { useEffect, useState } from 'react';
 import { photoAssetUrl } from '../api';
 import { Avatar } from '../components/Avatar';
 import { Flag } from '../components/Flag';
+import { LiveIndicator } from '../components/LiveIndicator';
 import { ShuttleIcon } from '../components/ShuttleIcon';
 import { countryCode } from '../lib/countries';
 import { exportTournament } from '../lib/export';
 import type { WorkingTeam, WorkingTournament } from '../lib/pack';
 import { computeMatchState, gameWinner, nextServerFor, ROUND_LABELS, undoLastRally } from '../lib/scoring';
 import { saveTournament, tournamentFromState } from '../lib/storage';
+import type { LiveStatus } from '../realtime';
 import type { MasterState, Player } from '../types';
 
 interface Props {
   tournamentId: string;
   matchId: string;
   state: MasterState | null;
+  liveStatus: LiveStatus;
   onBack: () => void;
 }
 
@@ -31,7 +34,7 @@ function resolveTeamPlayers(team: WorkingTeam | undefined, roster: Record<string
   });
 }
 
-export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
+export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack }: Props) {
   // Local mirror so taps feel instant. We persist (await save) before
   // committing the local state — same as Node — but the SignalR refetch
   // that follows reuses the "fresher local wins" guard so a slow round-trip
@@ -202,8 +205,16 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
         <button onClick={onBack} className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live">
           <ChevronLeft className="w-4 h-4" /> Back
         </button>
-        <div className="font-mono text-[10px] md:text-xs uppercase tracking-[0.25em] text-ink-muted hidden sm:block truncate">
-          {stageLabel}
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="hidden sm:block font-mono text-[10px] md:text-xs uppercase tracking-[0.25em] text-ink-muted truncate">
+            {stageLabel}
+          </span>
+          {/* Always visible — the full-width red banner from App.tsx
+              already covers the offline case prominently, but the chip
+              gives operators a continuous green/yellow indicator for
+              live and connecting states without dominating the
+              layout. Mobile gets the chip too. */}
+          <LiveIndicator status={liveStatus} />
         </div>
         <div className="flex items-center gap-2">
           <button

@@ -1,18 +1,22 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
+import { LiveIndicator } from '../components/LiveIndicator';
 import { RulesPicker } from '../components/RulesPicker';
 import { saveDefaults } from '../lib/storage';
 import { DEFAULT_RULES } from '../lib/scoring';
+import type { LiveStatus } from '../realtime';
 import type { Rules } from '../types';
 
 // Modal-style overlay opened from the home screen header. Edits the global
 // match-rules defaults that new tournaments inherit. Click-outside closes.
 export function DefaultsPanel({
   initial,
+  liveStatus,
   onClose,
   onSaved,
 }: {
   initial: Rules | null | undefined;
+  liveStatus?: LiveStatus;
   onClose: () => void;
   onSaved?: (rules: Rules) => void;
 }) {
@@ -48,14 +52,17 @@ export function DefaultsPanel({
               match. Existing tournaments keep their own saved rules.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="shrink-0 p-1 hover:text-live"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-start gap-3 shrink-0">
+            {liveStatus && <LiveIndicator status={liveStatus} />}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="p-1 hover:text-live"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
         <div className="mt-6">
           <RulesPicker value={rules} onChange={setRules} />

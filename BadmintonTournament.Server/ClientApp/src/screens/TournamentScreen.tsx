@@ -1,9 +1,11 @@
 import { Activity, ChevronLeft, Crown, Download, Layers, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { LiveIndicator } from '../components/LiveIndicator';
 import { MatchRow } from '../components/MatchRow';
 import { TeamFlags } from '../components/TeamFlags';
 import { exportTournament } from '../lib/export';
 import type { WorkingGroup, WorkingMatch, WorkingTeam, WorkingTournament } from '../lib/pack';
+import type { LiveStatus } from '../realtime';
 import {
   allGroupsComplete,
   buildKnockoutSeeds,
@@ -21,11 +23,12 @@ type Tab = 'groups' | 'bracket' | 'matches';
 interface Props {
   id: string;
   state: MasterState | null;
+  liveStatus: LiveStatus;
   onBack: () => void;
   onScore: (matchId: string) => void;
 }
 
-export function TournamentScreen({ id, state, onBack, onScore }: Props) {
+export function TournamentScreen({ id, state, liveStatus, onBack, onScore }: Props) {
   // Local copy so the auto-progress effects (group→knockout, knockout
   // advance) can mutate without waiting for the SignalR refetch round-trip.
   const [tournament, setTournament] = useState<WorkingTournament | null>(null);
@@ -228,6 +231,10 @@ export function TournamentScreen({ id, state, onBack, onScore }: Props) {
       {tab === 'groups' && <GroupsView t={t} onScore={onScore} />}
       {tab === 'bracket' && <BracketView t={t} onScore={onScore} />}
       {tab === 'matches' && <MatchesView t={t} onScore={onScore} />}
+
+      <footer className="mt-12 flex justify-end">
+        <LiveIndicator status={liveStatus} />
+      </footer>
     </div>
   );
 }

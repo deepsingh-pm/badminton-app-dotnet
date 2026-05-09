@@ -181,6 +181,7 @@ export function HomeScreen({ state, liveStatus, onNew, onNewDayMatch, onOpen, on
       {showDefaults && (
         <DefaultsPanel
           initial={state?.meta?.defaults ?? null}
+          liveStatus={liveStatus}
           onClose={() => setShowDefaults(false)}
         />
       )}

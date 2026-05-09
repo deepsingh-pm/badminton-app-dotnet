@@ -1,9 +1,11 @@
 import { ChevronLeft, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
+import { LiveIndicator } from '../components/LiveIndicator';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
 import { makeResolveContext, resolvePlayer, uploadInlinePhotos } from '../lib/playerResolver';
+import type { LiveStatus } from '../realtime';
 import {
   buildRoundRobin,
   DEFAULT_RULES,
@@ -37,9 +39,11 @@ const blankTeam = (): TeamForm => ({
 });
 
 export function SetupScreen({
+  liveStatus,
   onCancel,
   onCreated,
 }: {
+  liveStatus: LiveStatus;
   onCancel: () => void;
   onCreated: (t: WorkingTournament) => void;
 }) {
@@ -291,6 +295,9 @@ export function SetupScreen({
         >
           <Trophy className="w-5 h-5" /> Begin Tournament
         </button>
+        <footer className="mt-8 flex justify-end">
+          <LiveIndicator status={liveStatus} />
+        </footer>
       </div>
     </div>
   );
