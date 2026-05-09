@@ -40,10 +40,12 @@ const blankTeam = (): TeamForm => ({
 
 export function SetupScreen({
   liveStatus,
+  controlsLocked,
   onCancel,
   onCreated,
 }: {
   liveStatus: LiveStatus;
+  controlsLocked: boolean;
   onCancel: () => void;
   onCreated: (t: WorkingTournament) => void;
 }) {
@@ -294,9 +296,11 @@ export function SetupScreen({
 
         <button
           onClick={create}
-          className="w-full bg-court text-ink hover:bg-accent hover:text-bg transition-colors py-5 md:py-6 font-mono text-sm md:text-base font-bold uppercase tracking-[0.25em] flex items-center justify-center gap-3"
+          disabled={controlsLocked}
+          title={controlsLocked ? 'Server offline — cannot create tournament' : ''}
+          className="w-full bg-court text-ink hover:bg-accent hover:text-bg transition-colors py-5 md:py-6 font-mono text-sm md:text-base font-bold uppercase tracking-[0.25em] flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-court disabled:hover:text-ink"
         >
-          <Trophy className="w-5 h-5" /> Begin Tournament
+          <Trophy className="w-5 h-5" /> {controlsLocked ? 'Server offline' : 'Begin Tournament'}
         </button>
       </div>
     </div>

@@ -18,6 +18,14 @@ interface Props {
   matchId: string;
   state: MasterState | null;
   liveStatus: LiveStatus;
+  // Lifted from App: true when the server is offline (or has been
+  // `connecting` past CONNECTING_LOCK_AFTER_MS). Drives the disabled
+  // state on every interactive control on this screen — taps to score,
+  // undo, manual server override, start-next-game, and the
+  // initial-server picker overlay. When locked, persist() would fail
+  // anyway and the local state mutation never commits; the disabled UI
+  // is the operator-visible explanation.
+  controlsLocked: boolean;
   onBack: () => void;
 }
 
@@ -34,7 +42,7 @@ function resolveTeamPlayers(team: WorkingTeam | undefined, roster: Record<string
   });
 }
 
-export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack }: Props) {
+export function ScoringScreen({ tournamentId, matchId, state, liveStatus, controlsLocked, onBack }: Props) {
   // Local mirror so taps feel instant. We persist (await save) before
   // committing the local state — same as Node — but the SignalR refetch
   // that follows reuses the "fresher local wins" guard so a slow round-trip
@@ -89,6 +97,11 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
   const currentGameWinner = gameWinner(currentGame.scoreA, currentGame.scoreB, tournament.rules);
 
   const addPoint = async (side: 'A' | 'B') => {
+    // Defense in depth — the score panels are rendered with `disabled`
+    // when controlsLocked, so this branch shouldn't fire under normal
+    // user interaction. Catches programmatic / accessibility-tooling
+    // clicks that bypass the disabled attribute.
+    if (controlsLocked) return;
     if (ms.complete) return;
     if (currentGameWinner) return;
     if (awaitingNextGame) return;
@@ -127,6 +140,7 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
   };
 
   const undoPoint = async () => {
+    if (controlsLocked) return;
     let games = [...match.games];
     let restoredServer: string | null = match.servingPlayerId;
     for (let i = games.length - 1; i >= 0; i--) {
@@ -156,6 +170,7 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
   };
 
   const startNextGame = async () => {
+    if (controlsLocked) return;
     if (ms.complete) return;
     if (!awaitingNextGame && !currentGameWinner) return;
     // Reset service: operator picks a fresh starting server for the new game.
@@ -172,6 +187,7 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
   // game. Clearing (passing null) is supported so the picker overlay can
   // re-appear if the operator wants to undo their pick.
   const setServer = async (playerId: string | null) => {
+    if (controlsLocked) return;
     if (ms.complete) return;
     if (match.servingPlayerId === playerId) return;
     const updated: WorkingTournament = {
@@ -226,8 +242,9 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
           </button>
           <button
             onClick={undoPoint}
-            className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live"
-            title="Undo last point"
+            disabled={controlsLocked}
+            className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-current"
+            title={controlsLocked ? 'Server offline — controls locked' : 'Undo last point'}
           >
             <RotateCcw className="w-4 h-4" /> <span className="hidden sm:inline">Undo</span>
           </button>
@@ -256,8 +273,8 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
 
       {/* Players */}
       <div className="shrink-0 px-5 md:px-10 mt-3 md:mt-4 grid grid-cols-2 gap-3 md:gap-6">
-        <PlayerStrip team={teamA} roster={tournament.roster} label="Side A" side="A" gamesWon={liveMs.aWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} />
-        <PlayerStrip team={teamB} roster={tournament.roster} label="Side B" side="B" gamesWon={liveMs.bWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} />
+        <PlayerStrip team={teamA} roster={tournament.roster} label="Side A" side="A" gamesWon={liveMs.aWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} controlsLocked={controlsLocked} />
+        <PlayerStrip team={teamB} roster={tournament.roster} label="Side B" side="B" gamesWon={liveMs.bWins} servingPlayerId={match.servingPlayerId} onPickServer={setServer} controlsLocked={controlsLocked} />
       </div>
 
       {/* Scores — fills remaining viewport height */}
@@ -266,14 +283,16 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
           <ScoreSide
             score={currentGame.scoreA}
             leading={aLeading}
-            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
+            disabled={controlsLocked || liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
+            lockedByOffline={controlsLocked}
             onTap={() => addPoint('A')}
             isWinner={currentGameWinner === 'A'}
           />
           <ScoreSide
             score={currentGame.scoreB}
             leading={bLeading}
-            disabled={liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
+            disabled={controlsLocked || liveMs.complete || !!currentGameWinner || awaitingNextGame || !match.servingPlayerId}
+            lockedByOffline={controlsLocked}
             onTap={() => addPoint('B')}
             isWinner={currentGameWinner === 'B'}
           />
@@ -304,7 +323,9 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
                       key={p.id}
                       type="button"
                       onClick={() => setServer(p.id)}
-                      className="border-2 border-ink p-3 text-left hover:bg-court hover:text-ink flex items-center gap-3 transition-colors"
+                      disabled={controlsLocked}
+                      title={controlsLocked ? 'Server offline — controls locked' : ''}
+                      className="border-2 border-ink p-3 text-left hover:bg-court hover:text-ink flex items-center gap-3 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current"
                     >
                       <Avatar src={p.id ? photoAssetUrl(p.id) : null} name={p.name} size={40} />
                       <div className="flex-1 min-w-0">
@@ -353,7 +374,9 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
             </div>
             <button
               onClick={startNextGame}
-              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2"
+              disabled={controlsLocked}
+              title={controlsLocked ? 'Server offline — controls locked' : ''}
+              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-court disabled:hover:text-ink"
             >
               Start Game {lastIdx + 2} <ArrowRight className="w-4 h-4" />
             </button>
@@ -370,7 +393,9 @@ export function ScoringScreen({ tournamentId, matchId, state, liveStatus, onBack
             </div>
             <button
               onClick={startNextGame}
-              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2"
+              disabled={controlsLocked}
+              title={controlsLocked ? 'Server offline — controls locked' : ''}
+              className="bg-court text-ink hover:bg-accent hover:text-bg px-5 py-3 font-mono text-xs font-bold uppercase tracking-[0.25em] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-court disabled:hover:text-ink"
             >
               Start Game {currentGameIdx + 2} <ArrowRight className="w-4 h-4" />
             </button>
@@ -394,6 +419,7 @@ function PlayerStrip({
   gamesWon,
   servingPlayerId,
   onPickServer,
+  controlsLocked,
 }: {
   team: WorkingTeam | undefined;
   roster: Record<string, Player> | undefined;
@@ -402,6 +428,7 @@ function PlayerStrip({
   gamesWon: number;
   servingPlayerId: string | null;
   onPickServer: (playerId: string) => void;
+  controlsLocked: boolean;
 }) {
   const players = resolveTeamPlayers(team, roster);
   const isA = side === 'A';
@@ -423,8 +450,9 @@ function PlayerStrip({
               key={p.id || i}
               type="button"
               onClick={() => p.id && onPickServer(p.id)}
-              title={p.id ? `Set ${p.name} as server` : ''}
-              className={`relative shrink-0 cursor-pointer rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent ${isServing ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg' : ''}`}
+              disabled={controlsLocked}
+              title={controlsLocked ? 'Server offline — controls locked' : (p.id ? `Set ${p.name} as server` : '')}
+              className={`relative shrink-0 cursor-pointer rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 ${isServing ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg' : ''}`}
             >
               <Avatar src={p.id ? photoAssetUrl(p.id) : null} name={p.name} size={56} />
               {isServing && (
@@ -454,8 +482,9 @@ function PlayerStrip({
                 key={p.id || i}
                 type="button"
                 onClick={() => p.id && onPickServer(p.id)}
-                title={p.id ? `Set ${p.name} as server` : ''}
-                className={`flex items-center gap-1.5 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 ${isServing ? 'text-accent' : ''}`}
+                disabled={controlsLocked}
+                title={controlsLocked ? 'Server offline — controls locked' : (p.id ? `Set ${p.name} as server` : '')}
+                className={`flex items-center gap-1.5 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent ${isServing ? 'text-accent' : ''}`}
               >
                 {isServing && <ShuttleIcon size={14} />}
                 <span className="font-display text-base md:text-lg font-semibold leading-tight">{p.name || 'Player'}</span>
@@ -472,8 +501,9 @@ function PlayerStrip({
         <button
           type="button"
           onClick={() => players[0]?.id && onPickServer(players[0].id)}
-          title={players[0]?.id ? `Set ${players[0].name} as server` : ''}
-          className={`group inline-flex items-center gap-2 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 ${textAlign}`}
+          disabled={controlsLocked}
+          title={controlsLocked ? 'Server offline — controls locked' : (players[0]?.id ? `Set ${players[0].name} as server` : '')}
+          className={`group inline-flex items-center gap-2 px-2 py-1 cursor-pointer transition-colors hover:bg-ink/10 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent ${textAlign}`}
         >
           {teamHasServer && <ShuttleIcon size={18} className="text-accent" />}
           <span className="font-display text-xl md:text-3xl font-semibold leading-tight break-words text-center">
@@ -506,12 +536,20 @@ function ScoreSide({
   score,
   leading,
   disabled,
+  // Distinct from `disabled` because the score panel disables for many
+  // reasons (match complete, current game already won, between games,
+  // no starting server picked). Only the offline-lock case wants the
+  // 50%-opacity / not-allowed-cursor "the system is unavailable"
+  // treatment — the others have their own context (picker overlay,
+  // completion banner) that already explains the state.
+  lockedByOffline,
   onTap,
   isWinner,
 }: {
   score: number;
   leading: boolean;
   disabled: boolean;
+  lockedByOffline: boolean;
   onTap: () => void;
   isWinner: boolean;
 }) {
@@ -519,8 +557,11 @@ function ScoreSide({
     <button
       onClick={onTap}
       disabled={disabled}
+      title={lockedByOffline ? 'Server offline — controls locked' : ''}
       className={`relative w-full h-full flex items-center justify-center transition-colors border-2 border-ink ${
         disabled ? 'cursor-default' : 'active:bg-accent active:text-bg hover:bg-court hover:text-ink'
+      } ${
+        lockedByOffline ? 'opacity-50 cursor-not-allowed' : ''
       } ${
         isWinner ? 'bg-accent text-bg' : leading ? 'bg-surface-2 text-ink' : 'bg-bg text-ink'
       }`}

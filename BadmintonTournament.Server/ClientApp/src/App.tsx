@@ -5,7 +5,7 @@ import { ScoringScreen } from './screens/ScoringScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { TournamentScreen } from './screens/TournamentScreen';
 import { deleteTournament, loadState } from './lib/storage';
-import { useHubConnection, useHubEvents, type HubEventName } from './realtime';
+import { CONNECTING_LOCK_AFTER_MS, useHubConnection, useHubEvents, type HubEventName } from './realtime';
 import type { MasterState } from './types';
 import type { View } from './view';
 
@@ -57,6 +57,27 @@ export default function App() {
     }
     prevLiveStatusRef.current = liveStatus;
   }, [liveStatus, refetch]);
+
+  // controlsLocked = true when the operator's taps would silently
+  // no-op (the persist() chain refuses to update local state when
+  // saveTournament fails, which it will when the server is offline).
+  // Locking is immediate on `offline`; on `connecting` we wait
+  // CONNECTING_LOCK_AFTER_MS so a sub-5s blip doesn't flicker the
+  // disabled state during routine SignalR auto-reconnects.
+  const [controlsLocked, setControlsLocked] = useState(false);
+  useEffect(() => {
+    if (liveStatus === 'offline') {
+      setControlsLocked(true);
+      return;
+    }
+    if (liveStatus === 'live') {
+      setControlsLocked(false);
+      return;
+    }
+    // connecting — escalate to locked after the threshold.
+    const t = window.setTimeout(() => setControlsLocked(true), CONNECTING_LOCK_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [liveStatus]);
 
   // Refresh on focus — handy if the network dropped while the tab was
   // backgrounded; we'd be stuck on stale data otherwise.
@@ -110,6 +131,7 @@ export default function App() {
         {view.name === 'setup' && (
           <SetupScreen
             liveStatus={liveStatus}
+            controlsLocked={controlsLocked}
             onCancel={goHome}
             onCreated={(t) => {
               // Optimistically jump straight to the tournament view; the
@@ -121,6 +143,7 @@ export default function App() {
         {view.name === 'dayMatchSetup' && (
           <DayMatchSetupScreen
             liveStatus={liveStatus}
+            controlsLocked={controlsLocked}
             onCancel={goHome}
             onCreated={(t, matchId) => {
               setView({
@@ -154,6 +177,7 @@ export default function App() {
             matchId={view.matchId}
             state={state}
             liveStatus={liveStatus}
+            controlsLocked={controlsLocked}
             onBack={() => setView(view.returnTo)}
           />
         )}

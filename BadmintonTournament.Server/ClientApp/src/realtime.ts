@@ -12,6 +12,30 @@ import { useEffect, useRef, useState } from 'react';
 
 export type LiveStatus = 'connecting' | 'live' | 'offline';
 
+// How long we tolerate a `connecting` state before treating the server
+// as effectively offline for control-disable purposes. SignalR's default
+// auto-reconnect retries at 0 / 2 / 10 / 30 s — most healthy network
+// blips recover in well under 5 s. Beyond that we err on the side of
+// "tell the operator the controls are locked" so they don't bang on
+// unresponsive buttons.
+export const CONNECTING_LOCK_AFTER_MS = 5000;
+
+// Pure helper exported so tests can pin the rule without standing up
+// the realtime hook. `connectingSinceMs` is the wall-clock instant the
+// status entered 'connecting' (used to compute elapsed); pass null /
+// undefined when the current status isn't 'connecting'.
+export function shouldLockControls(
+  liveStatus: LiveStatus,
+  connectingSinceMs: number | null,
+  nowMs: number,
+): boolean {
+  if (liveStatus === 'offline') return true;
+  if (liveStatus === 'live') return false;
+  // connecting: lock once we've been in this state past the threshold.
+  if (connectingSinceMs === null) return false;
+  return nowMs - connectingSinceMs >= CONNECTING_LOCK_AFTER_MS;
+}
+
 // All event names the server broadcasts (mirrored from EventsHub.cs comment block).
 export type HubEventName = 'tournament' | 'deleted' | 'player' | 'live' | 'meta';
 
