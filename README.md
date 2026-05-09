@@ -1,52 +1,199 @@
 # Badminton Tournament (.NET)
 
-ASP.NET Core (.NET 10, minimal API) backend with a React 19 + TypeScript + Vite + Tailwind CSS frontend. JSON-file persistence; SignalR for realtime updates; single-process, single deployable.
+Local-network badminton tournament scoring with broadcast-graphics integration. ASP.NET Core 10 minimal API + EF Core / SQLite persistence + SignalR realtime, with a React 19 + TypeScript + Vite + Tailwind v4 SPA. Single-process, single-deployable Windows binary; the SPA, .NET runtime, database, and config all live in one folder. The operator UI runs in any browser; broadcast graphics consume pre-baked Wasp3D scene payloads from `/api/wasp/*` over the same LAN.
 
-This is a clean-room rewrite of the existing Node.js app — no code is shared.
-
-## Layout
+## Architecture
 
 ```
-BadmintonTournament.sln
-BadmintonTournament.Server/             ASP.NET Core Web API (minimal API)
-  Program.cs                            Endpoints + dev proxy + prod static hosting
-  ClientApp/                            Vite React+TS+Tailwind project
-  wwwroot/                              SPA build output (generated; gitignored)
-  config.template.json                  Production config template
+                ┌─────────────────────────────────────────┐
+                │  Operator browser (React 19 + Vite)     │
+                │  Setup screens, scoring screen, brackets│
+                └─────────────────────────────────────────┘
+                          ▲                  ▲
+                  HTTP /api/*       SignalR /hubs/events
+                          │                  │
+              ┌───────────┴──────────────────┴──────────┐
+              │   ASP.NET Core 10 (minimal API)         │
+              │   Program.cs                            │
+              │  ┌──────────────┐    ┌────────────────┐ │
+              │  │ /api/* CRUD  │    │ EventsHub      │ │
+              │  │ /api/wasp/*  │    │ (SignalR)      │ │
+              │  └──────┬───────┘    └────────────────┘ │
+              │         │                               │
+              │  ┌──────▼─────────────────────────────┐ │
+              │  │  MasterStateRepository             │ │
+              │  │  (in-memory cache, gate, mutator)  │ │
+              │  └──────┬─────────────────────────────┘ │
+              │         │                               │
+              │  ┌──────▼──────────┐  ┌──────────────┐  │
+              │  │ EF Core +       │  │ JsonExporter │  │
+              │  │ SQLite          │──▶ derived JSON │  │
+              │  │ (PRIMARY)       │  │ view         │  │
+              │  └─────────────────┘  └──────────────┘  │
+              └─────────────────────────────────────────┘
+                          ▲
+                          │  HTTP /api/wasp/*  (poll or SignalR-driven)
+                          │
+              ┌───────────┴──────────────────────────────┐
+              │  Broadcast graphics machine              │
+              │  Wasp3D scenes binding flagPath /        │
+              │  photoPath / scores / serving indicator  │
+              └──────────────────────────────────────────┘
 ```
 
-## Prerequisites
+**Reading the diagram:**
 
-- .NET 10 SDK
-- Node.js 20+ and npm
+- The browser is the operator UI. It hits `/api/*` for CRUD and reads from `/hubs/events` (SignalR) for live updates.
+- A single `MasterStateRepository` mediates every read and write. Reads return an in-memory snapshot; writes serialize through a `SemaphoreSlim`, persist to SQLite via EF Core, and emit a derived JSON view as a side effect.
+- The Wasp3D scene endpoints (`/api/wasp/*`) are read-only views of the same state, sized one-per-scene-type.
+- Broadcast graphics live on a separate machine on the same LAN. They consume the Wasp endpoints over HTTP — there's no UDT projection or shared filesystem, just pull-on-demand.
 
-## Development
-
-Run the backend and frontend in two terminals.
+## Quick Start (developer)
 
 ```powershell
-# Terminal 1 — backend (auto-restart on .cs changes)
+# 1. Clone
+git clone <repo-url>
+cd "Badminton App .NET"
+
+# 2. Build & restore — does .NET restore + npm install + Vite build
+dotnet build
+
+# 3. Run the dev server in two terminals.
+
+# Terminal A — backend (auto-restart on .cs / .csproj changes)
 dotnet watch run --project BadmintonTournament.Server
 
-# Terminal 2 — frontend (HMR)
+# Terminal B — frontend (Vite HMR)
 cd BadmintonTournament.Server/ClientApp
 npm run dev
 ```
 
-Open `http://localhost:5120` (the ASP.NET Core URL). In development the server:
+Open `http://localhost:5120` — the .NET dev URL. In Development:
 
-- Serves `/api/*` directly from .NET (e.g. `/api/health`).
-- Forwards every other request to the Vite dev server on `http://localhost:5173` via YARP, including the WebSocket upgrade used by Vite HMR.
+- `/api/*` is served directly from .NET (`/api/health` → `{"status":"ok"}`).
+- `/swagger` serves the interactive API index ([Swashbuckle UI](#api-reference)).
+- Every other request is forwarded to the Vite dev server on `:5173` via YARP, including the WebSocket upgrade for HMR.
 
-You can also open Vite directly at `http://localhost:5173`, but `/api/*` won't resolve there unless you configure a Vite-side proxy. The `:5120` URL is the recommended dev entry point.
+You can also hit `:5173` directly, but `/api/*` won't resolve there. Use `:5120` as the dev entry point.
 
-### Health check
+### Run tests
+
+```powershell
+# Server tests (xUnit)
+dotnet test tests/BadmintonTournament.Tests/BadmintonTournament.Tests.csproj
+
+# Client tests (vitest)
+cd BadmintonTournament.Server/ClientApp
+npm test
+```
+
+The server suite spins up a `WebApplicationFactory<Program>` per test class, so the integration tests (StateApi, SignalR, WaspViews, FlagPath, PhotoPath, ServiceTracking, Persistence) exercise the full HTTP / SignalR pipeline against a temp SQLite database — no mocks.
+
+## Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Backend | ASP.NET Core 10 minimal API | Smallest viable surface for `/api/*` + `/hubs/*`. No MVC overhead. |
+| Persistence | EF Core 10 + SQLite | Single-file DB ships next to the .exe. Zero ops; no separate engine. |
+| Realtime | SignalR | First-party with ASP.NET Core, automatic WebSocket fallback. |
+| API docs | Swashbuckle | Interactive UI + OpenAPI JSON. Used by the graphics team to inspect the Wasp endpoints. |
+| Frontend | React 19 + TypeScript | Standard. Hooks-only — no Redux, no MobX. |
+| Bundler | Vite 8 | HMR via the dev proxy; production build emitted into `wwwroot/`. |
+| Styles | Tailwind v4 | Design tokens in CSS, not JS — no `tailwind.config.js`. |
+| Frontend tests | vitest | Vite-native, near-zero config. |
+| Server tests | xUnit + WebApplicationFactory | Black-box integration tests against a real Kestrel host. |
+
+## Folder structure
+
+| Path | Purpose |
+|---|---|
+| [`BadmintonTournament.Server/`](BadmintonTournament.Server/) | ASP.NET Core project. The deployed binary. |
+| [`BadmintonTournament.Server/Program.cs`](BadmintonTournament.Server/Program.cs) | Service registration, middleware pipeline, dev-proxy + prod-static branch, `/api/health`. |
+| [`BadmintonTournament.Server/Persistence/`](BadmintonTournament.Server/Persistence/) | Data layer + Wasp view builders. See breakdown below. |
+| [`BadmintonTournament.Server/Realtime/`](BadmintonTournament.Server/Realtime/) | `EventsHub` — the SignalR hub that broadcasts `tournament` / `live` / `meta` / `player` / `deleted` events. |
+| [`BadmintonTournament.Server/ClientApp/`](BadmintonTournament.Server/ClientApp/) | Vite React + TS + Tailwind project. Built into `wwwroot/` on publish. |
+| [`BadmintonTournament.Server/ClientApp/src/screens/`](BadmintonTournament.Server/ClientApp/src/screens/) | Top-level screens: Home, SetupScreen (tournament), DayMatchSetupScreen (Quick Match), TournamentScreen, ScoringScreen, DefaultsPanel. |
+| [`BadmintonTournament.Server/ClientApp/src/lib/`](BadmintonTournament.Server/ClientApp/src/lib/) | Pure helpers: scoring rules, country list, packing, player resolver. |
+| [`BadmintonTournament.Server/ClientApp/src/components/`](BadmintonTournament.Server/ClientApp/src/components/) | Reusable UI primitives: Flag, Avatar, ShuttleIcon, PlayerInputBlock, MatchRow, RulesPicker. |
+| [`BadmintonTournament.Server/wwwroot/`](BadmintonTournament.Server/wwwroot/) | Built SPA output. Generated; gitignored. |
+| [`BadmintonTournament.Server/config.template.json`](BadmintonTournament.Server/config.template.json) | Production config skeleton; copied to `config.json` next to the .exe at publish time. |
+| [`tests/BadmintonTournament.Tests/`](tests/BadmintonTournament.Tests/) | xUnit integration tests for the server. |
+| [`Build/build-release.ps1`](Build/build-release.ps1) | One-shot production-zip builder. |
+| [`VERSION`](VERSION) | Release version (e.g. `v1.0.0`). Read by Swashbuckle at startup; embedded in the release zip name. |
+
+### Persistence/ breakdown
+
+| File | Role |
+|---|---|
+| [`MasterStateRepository.cs`](BadmintonTournament.Server/Persistence/MasterStateRepository.cs) | Single in-process owner of state. In-memory cache, `WithLockAsync` write queue, EF persist + JSON export. |
+| [`BadmintonDbContext.cs`](BadmintonTournament.Server/Persistence/BadmintonDbContext.cs) | EF Core context. DbSets, indexes, no FK constraints (preserves v1 orphan-tolerance). |
+| [`Entities/Entities.cs`](BadmintonTournament.Server/Persistence/Entities/Entities.cs) | Entity classes: PlayerEntity, TournamentEntity, GroupEntity, GroupTeamEntity, TeamEntity, TeamPlayerEntity, MatchEntity, GameEntity, MetaEntity, LiveEntity. |
+| [`Migrations/`](BadmintonTournament.Server/Persistence/Migrations/) | EF Core migrations (auto-generated; apply via `MigrateAsync` on startup). |
+| [`PersistenceMapper.cs`](BadmintonTournament.Server/Persistence/PersistenceMapper.cs) | Two-way bridge: `MasterState` ↔ entity graph. Wipe-and-rewrite persist, hydrate-via-MatchPrecompute read. |
+| [`JsonExporter.cs`](BadmintonTournament.Server/Persistence/JsonExporter.cs) | Atomic-write of the derived JSON view (best-effort; failure is logged, SQL is authoritative). |
+| [`LegacyJsonImporter.cs`](BadmintonTournament.Server/Persistence/LegacyJsonImporter.cs) | One-shot v1→v2 upgrade: detects an existing `badminton.json`, populates SQLite, renames to `.v1.bak`. |
+| [`StateBuilder.cs`](BadmintonTournament.Server/Persistence/StateBuilder.cs) | Tournament-skeleton helpers + the v1/v2/v3 JSON migration framework (now invoked only by LegacyJsonImporter). |
+| [`MatchPrecompute.cs`](BadmintonTournament.Server/Persistence/MatchPrecompute.cs) | Match expansion (thin → full): teams, currentGame, gamesWon, complete, winner, stage label, service. |
+| [`StateApiEndpoints.cs`](BadmintonTournament.Server/Persistence/StateApiEndpoints.cs) | All `/api/*` route mappings + handlers + Swagger annotations. |
+| [`WaspViews.cs`](BadmintonTournament.Server/Persistence/WaspViews.cs) | Per-request derivation of the five Wasp3D scene payloads. Field schemas are documented in the file header. |
+| [`Models.cs`](BadmintonTournament.Server/Persistence/Models.cs) | Runtime record types (`MasterState`, `Match`, `Team`, `Game`, etc.). The canonical in-memory shape. |
+| [`PersistenceOptions.cs`](BadmintonTournament.Server/Persistence/PersistenceOptions.cs) | `appsettings.json` → `Persistence.*` binding (output dir, master filename, JSON export, database, asset roots). |
+| [`Countries.cs`](BadmintonTournament.Server/Persistence/Countries.cs) | ISO-2 → name table. Mirror of `lib/countries.ts`. Add new entries to both. |
+| [`JsonOptionsFactory.cs`](BadmintonTournament.Server/Persistence/JsonOptionsFactory.cs) | Single canonical `JsonSerializerOptions` (camelCase, LF line endings, relaxed escape, custom Country converter). |
+| [`ApiDocumentationDtos.cs`](BadmintonTournament.Server/Persistence/ApiDocumentationDtos.cs) | Documentation-only DTOs surfaced through `.Produces<T>()` / `.Accepts<T>()` for Swagger schemas. Runtime handlers don't bind to these. |
+
+## Persistence
+
+SQLite is the source of truth. Every successful write goes through one transaction in `BadmintonDbContext`, then a derived JSON view is emitted as a best-effort side effect. Reads come from an in-memory `MasterState` cache hydrated once at startup.
+
+### Layout on disk
 
 ```
-GET /api/health  ->  { "status": "ok" }
+scoring-output/
+├── badminton.db                  primary (SQLite, EF Core managed)
+├── badminton.db-shm              SQLite working file (transient)
+├── badminton.db-wal              SQLite working file (transient)
+└── badminton-export.json         derived JSON mirror (rebuilt every save)
 ```
 
-The placeholder `App.tsx` fetches this on mount and displays the result.
+### Configuration
+
+`appsettings.json` → `Persistence`:
+
+```json
+{
+  "OutputDirectory": "./scoring-output",
+  "MasterFilename": "badminton.json",
+  "PrettyPrint": true,
+  "EnableJsonExport": true,
+  "JsonExportFilename": "badminton-export.json",
+  "Database": {
+    "DatabaseFilename": "badminton.db"
+  }
+}
+```
+
+| Key | Default | Purpose |
+|---|---|---|
+| `OutputDirectory` | `./scoring-output` | Where the database + JSON export live. Resolved relative to the .exe in production. |
+| `MasterFilename` | `badminton.json` | Legacy v1 filename — used for `/api/config` display and v1→v2 import detection. |
+| `PrettyPrint` | `true` | Indented JSON output. |
+| `EnableJsonExport` | `true` | Toggles the derived JSON view. SQL stays authoritative either way. |
+| `JsonExportFilename` | `badminton-export.json` | Filename of the JSON export. |
+| `Database.DatabaseFilename` | `badminton.db` | SQLite file name under `OutputDirectory`. |
+| `Database.ConnectionString` | (computed) | Optional explicit override of the SQLite connection string. |
+
+### v1 → v2 migration
+
+Existing v1 deployments (JSON-as-primary) upgrade in place: on first start, `LegacyJsonImporter` detects an existing `<output>/badminton.json` with no SQLite database present, parses the JSON via the v1/v2/v3 migration framework in `StateBuilder.cs`, populates the database, and renames the JSON file to `badminton.json.v1.bak` so it never re-imports.
+
+### Schema
+
+EF Core managed via migrations under `Persistence/Migrations/`. Run `dotnet ef migrations add <Name> --project BadmintonTournament.Server --output-dir Persistence/Migrations` to add new migrations during development.
+
+Tables: `Players`, `Tournaments`, `Groups`, `GroupTeams`, `Teams`, `TeamPlayers`, `Matches`, `Games`, `Meta`, `Live`. See the canonical schema dump in the [v2 persistence rewrite commit](https://github.com/your-org/your-repo/commit/v2-sql-primary) (also pasted into [`PersistenceMapper.cs`](BadmintonTournament.Server/Persistence/PersistenceMapper.cs)'s file header) for the column-by-column SQL. Indexes mirror the v1 SqliteExporter set so analytical queries that worked against the derived-export DB still work against the primary.
+
+`Tournament.RulesJson` and `Tournament.BracketJson` and `Game.ServersJson` and `Game.ScorersJson` are JSON columns — list-shaped fields where breaking out a separate table would multiply count without aiding queries.
 
 ## API Reference
 
@@ -57,89 +204,11 @@ http://localhost:5120/swagger              # browseable Swagger UI
 http://localhost:5120/swagger/v1/swagger.json   # raw OpenAPI 3.0 document
 ```
 
-The same routes are wired up in production (default port 3000): `http://localhost:3000/swagger`. Endpoints are grouped into tags — `State`, `Tournaments`, `Players`, `Matches`, `Meta`, `Wasp3D Views`, `Health` — and the `Wasp3D Views` descriptions explain what overlay scenes typically bind to each one.
+The same routes are wired up in production (default port 3000). Endpoints are grouped into tags — `State`, `Tournaments`, `Players`, `Matches`, `Meta`, `Wasp3D Views`, `Health` — and the `Wasp3D Views` descriptions explain what overlay scenes typically bind to each one.
 
-The Swagger document's `info.version` is sourced from the [VERSION](VERSION) file at the repo root; the file is copied next to the binary on publish.
+The Swagger document's `info.version` is sourced from the [`VERSION`](VERSION) file at the repo root; the file is copied next to the binary on publish.
 
-### Disabling
-
-Swagger UI is enabled by default — convenient for the graphics team and operators on the internal tool, harmless on the public surface (the app binds to 127.0.0.1 by default). To turn it off:
-
-```jsonc
-// appsettings.json (dev) or config.json (prod, next to the .exe)
-{
-  "Swagger": { "Enabled": false }
-}
-```
-
-Flipping that flag removes both `/swagger` and `/swagger/v1/swagger.json` from the route table — no service registration either.
-
-## Production publish
-
-Produces a self-contained Windows x64 build (the .exe ships with the .NET runtime, the built SPA, and the config template):
-
-```powershell
-dotnet publish BadmintonTournament.Server/BadmintonTournament.Server.csproj `
-  --self-contained -r win-x64 -c Release `
-  -o publish
-```
-
-Output folder: `./publish/`. Run with:
-
-```powershell
-./publish/BadmintonTournament.Server.exe
-```
-
-Then open `http://localhost:5120`. ASP.NET serves the React SPA from `wwwroot/` and the API from `/api/*` on the same port.
-
-The `BuildSpa` MSBuild target runs `npm install` and `npm run build` automatically during publish, so a fresh clone needs no extra steps beyond the `dotnet publish` command.
-
-## Building for Distribution
-
-`Build/build-release.ps1` produces the client-shippable zip. One command, end-to-end:
-
-```powershell
-./Build/build-release.ps1
-```
-
-What it does:
-
-1. Wipes `dist/`.
-2. Builds the production SPA (`npm run build` in `BadmintonTournament.Server/ClientApp/`).
-3. Publishes the server self-contained for `win-x64` with `PublishSingleFile=true`, `PublishReadyToRun=true`, `DebugType=None` (no `.pdb`).
-4. Reorganizes the publish output into `dist/Badminton App/`, an allowlisted folder containing **exactly** these six entries — anything else fails the build:
-
-   ```
-   badminton-tournament.exe   single-file .exe (renamed from BadmintonTournament.Server.exe)
-   wwwroot/                   built React SPA
-   config.json                user-editable config (port/host + Persistence block)
-   start.bat                  launcher: opens browser + runs .exe in console
-   README.txt                 user-facing docs only — no dev/.NET/npm content
-   LICENSE.txt                placeholder licence
-   ```
-
-5. Sweeps recursively for forbidden extensions (`.cs`, `.csproj`, `.tsx`, `.ts`, `.jsx`, `.pdb`, `.user`, `.editorconfig`) and aborts if any leak through.
-6. Compresses to `dist/Badminton-App-<version>.zip`. Reports the staged folder size and the zip size.
-
-The `start.bat`, `README.txt`, `LICENSE.txt`, and `config.json` templates live inline at the top of `build-release.ps1` — the script is the single source of truth for everything that ships. Edit there, re-run, ship the new zip.
-
-### Versioning
-
-The zip name embeds the contents of the `VERSION` file at the repo root (currently `v1.0.0`). The version also appears in the README.txt header. To cut a new release:
-
-1. Edit `VERSION` (e.g. `v1.1.0`).
-2. Re-run `Build/build-release.ps1`.
-3. The zip emerges as `dist/Badminton-App-v1.1.0.zip`.
-
-`dist/` is gitignored — the zip is built on demand, never committed.
-
-### What the client never sees
-
-Nothing under `BadmintonTournament.Server/` (the `.cs`, `.csproj`, `Properties/`, `appsettings.json`, etc.) lands in the staged folder. The single-file publish bundles every assembly + the .NET runtime into the .exe, so the SPA in `wwwroot/` is the only directory that ships next to it. The pre-zip allowlist + blocklist are belt-and-braces against accidental future leaks.
-
-### Skipping the zip
-
-`./Build/build-release.ps1 -SkipZip` stops after producing `dist/Badminton App/` — useful for spot-checks during pipeline edits.
+To disable: set `Swagger.Enabled` to `false` in `appsettings.json` (dev) or `config.json` (prod). That removes both `/swagger` and `/swagger/v1/swagger.json` from the route table — no service registration either.
 
 ## Wasp3D Flag Paths
 
@@ -205,7 +274,7 @@ Switch `Extension` to `"tga"` and: `"X:\\Wasp3D\\Textures\\Flags\\India.tga"`.
 |---|---|
 | `GET /api/wasp/current-match` | `teamA.flagPath`, `teamB.flagPath`, every `teamA.players[].flagPath`, every `teamB.players[].flagPath` |
 | `GET /api/wasp/upcoming` | every `matches[].teamAFlagPath`, every `matches[].teamBFlagPath` |
-| `GET /api/wasp/bracket/{tid}` | every round's every `matches[].teamAFlagPath`, every `matches[].teamBFlagPath` |
+| `GET /api/wasp/bracket/{tid}` | every round's every `matches[].teamAFlagPath`, `matches[].teamBFlagPath` |
 | `GET /api/wasp/standings/{gid}` | every `rows[].teamFlagPath` |
 | `GET /api/wasp/players/{pid}` | top-level `flagPath` and every `recentMatches[].opponentFlagPath` |
 
@@ -219,7 +288,6 @@ Switch `Extension` to `"tga"` and: `"X:\\Wasp3D\\Textures\\Flags\\India.tga"`.
 
 - The server never opens the flag file — it just templates the path string. A misspelled `Wasp3dPath` won't fail the API; the Wasp3D scene will just render a missing-asset placeholder.
 - Changing `Wasp3dPath` requires a server restart (config is read at startup).
-- The same path string is also visible in the SQLite export's `Matches.teamA/BCountry` columns? — No: SQLite carries `country` codes only. `flagPath` is a Wasp-view-only construct; SQL consumers compose their own paths if they need them.
 
 ## Wasp3D Player Photos
 
@@ -291,8 +359,6 @@ Switch `Extension` to `"png"` and: `"X:\\Wasp3D\\Textures\\Players\\p_hg9yohfa.p
 | `GET /api/wasp/standings/{gid}` | none — standings rows are team-level only |
 | `GET /api/wasp/players/{pid}` | top-level `photoPath` (alongside top-level `flagPath` and the inline base64 `photo`) |
 
-The `teamAPlayers` / `teamBPlayers` arrays in `upcoming` and `bracket` are new shapes — each entry is `{ id, name, photoPath }`. Per-player `flagPath` is deliberately *not* added to those views; team-level `teamAFlagPath` / `teamBFlagPath` already covers the per-team flag binding.
-
 ### Edge cases
 
 - **Player with no uploaded photo file**: `photoPath` is still emitted (the path templates whether or not the file exists). Wasp3D scenes are expected to fall back to a placeholder texture when the file is missing — same pattern as flags.
@@ -303,75 +369,108 @@ The `teamAPlayers` / `teamBPlayers` arrays in `upcoming` and `bracket` are new s
 
 - The server never opens the photo file — it just templates the path string. A misspelled `Wasp3dPath` won't fail the API; the Wasp3D scene will render a missing-asset placeholder.
 - Changing `Wasp3dPath` requires a server restart (config is read at startup).
-- `photoPath` does not appear in the SQLite export. SQL consumers compose their own paths from the player `id` column (which is canonical) if they need to bind to photos.
 
-## SQLite Export
+## Production publish
 
-Every successful master-state write also regenerates a sibling SQLite file at `<outputDirectory>/badminton-export.db`. The JSON master is the source of truth; the SQLite file is a derived, read-only analytical view — wiped and rebuilt from scratch on each write inside a single transaction, then atomically swapped over the live file via a `<file>.tmp.<pid>.<ms>` rename. A failed export is logged but never fails the JSON write.
+Self-contained Windows x64 build (the .exe ships with the .NET runtime, the built SPA, and the config template):
 
-It's intended for:
-
-- Wasp3D scenes that prefer SQL/ODBC binding over JSON polling.
-- Ad-hoc analytical queries (`sqlite3 badminton-export.db`).
-- Any external SQL tool that wants tournament results / standings / match history without parsing the master JSON.
-
-### Configuration
-
-`appsettings.json` → `Persistence`:
-
-```json
-{
-  "EnableSqliteExport": true,
-  "SqliteExportFilename": "badminton-export.db"
-}
+```powershell
+dotnet publish BadmintonTournament.Server/BadmintonTournament.Server.csproj `
+  --self-contained -r win-x64 -c Release `
+  -o publish
 ```
 
-Set `EnableSqliteExport: false` to skip the export entirely (no DB file is created).
+Output: `./publish/`. Run with:
 
-### Schema
-
-Denormalized for query, not for storage — match rows duplicate team labels and country codes so a scoreboard view binds in a single SELECT. SQLite 3 standard, no extensions.
-
-```
-Players(id PK, name, countryCode, countryName, photo, createdAt)
-  index countryCode
-
-Tournaments(id PK, name, type, format, status, teamCount,
-            championTeamId, championLabel,
-            createdAt, updatedAt, completedAt)
-
-Matches(id PK, tournamentId, tournamentName, stage, stageLabel,
-        groupId, round, slot,
-        teamAId, teamALabel, teamACountry,
-        teamBId, teamBLabel, teamBCountry,
-        gamesWonA, gamesWonB,
-        complete, winnerTeamId, winnerLabel,
-        servingPlayerId, servingTeamId,
-        createdAt, updatedAt, completedAt)
-  indexes tournamentId, complete, stage, winnerTeamId
-
-Games(matchId, gameIndex, scoreA, scoreB, winner)
-  PK (matchId, gameIndex), index matchId
-
-Teams(id, tournamentId, label, seed, country)
-  PK (id, tournamentId)
-
-TeamPlayers(teamId, playerId, playerName)
-  index teamId
+```powershell
+./publish/BadmintonTournament.Server.exe
 ```
 
-`completedAt` is heuristic — the master state has no explicit completion timestamp, so we use `updatedAt` when `complete = 1` (matches) or `status = 'complete'` (tournaments), else `NULL`.
+ASP.NET serves the React SPA from `wwwroot/` and the API from `/api/*` on the same port. The `BuildSpa` MSBuild target runs `npm install` and `npm run build` automatically during publish — a fresh clone needs no extra steps beyond the `dotnet publish` command.
 
-`teamACountry` / `teamBCountry` / `Teams.country` are populated only when every player on the team shares the same country code (mirrors the team-flag logic the wasp views use); mixed-country teams emit `NULL`.
+## Building for Distribution
 
-### Treat as read-only
+[`Build/build-release.ps1`](Build/build-release.ps1) produces the client-shippable zip. One command, end-to-end:
 
-The exporter overwrites the file on every write. Any external write to `badminton-export.db` is wiped on the next master-write. If you need to keep an extracted snapshot, copy the file out — don't write into it.
+```powershell
+./Build/build-release.ps1
+```
 
-## What's intentionally not here yet
+What it does:
 
-- SignalR (added in a later commit).
-- The data layer / JSON persistence (added in a later commit).
-- Any application logic ported from the Node version.
+1. Wipes `dist/`.
+2. Builds the production SPA (`npm run build` in `BadmintonTournament.Server/ClientApp/`).
+3. Publishes the server self-contained for `win-x64` with `PublishSingleFile=true`, `PublishReadyToRun=true`, `DebugType=None` (no `.pdb`).
+4. Reorganizes the publish output into `dist/Badminton App/`, an allowlisted folder containing **exactly** these six entries — anything else fails the build:
 
-This commit is scaffolding only.
+   ```
+   badminton-tournament.exe   single-file .exe (renamed from BadmintonTournament.Server.exe)
+   wwwroot/                   built React SPA
+   config.json                user-editable config (port/host + Persistence + Swagger blocks)
+   start.bat                  launcher: opens browser + runs .exe in console
+   README.txt                 user-facing docs only — no dev/.NET/npm content
+   LICENSE.txt                placeholder licence
+   ```
+
+5. Sweeps recursively for forbidden extensions (`.cs`, `.csproj`, `.tsx`, `.ts`, `.jsx`, `.pdb`, `.user`, `.editorconfig`) and aborts if any leak through.
+6. Compresses to `dist/Badminton-App-<version>.zip`. Reports the staged folder size and the zip size.
+
+The `start.bat`, `README.txt`, `LICENSE.txt`, and `config.json` templates live inline at the top of `build-release.ps1` — the script is the single source of truth for everything that ships. Edit there, re-run, ship the new zip.
+
+The zip is **path-independent**: extract it anywhere, double-click `start.bat`, the app launches and writes `scoring-output/` next to itself. The .exe itself isn't directly launchable from a shortcut — `start.bat` does the working-directory `cd` that lets the .exe find `wwwroot/` and `config.json`.
+
+### Versioning
+
+The zip name embeds the contents of the [`VERSION`](VERSION) file at the repo root (currently `v1.0.0`). The version also appears in the README.txt header and in the Swagger document's `info.version`. To cut a new release:
+
+1. Edit `VERSION` (e.g. `v1.1.0`).
+2. Re-run `Build/build-release.ps1`.
+3. The zip emerges as `dist/Badminton-App-v1.1.0.zip`.
+
+`dist/` is gitignored — the zip is built on demand, never committed.
+
+### Skipping the zip
+
+`./Build/build-release.ps1 -SkipZip` stops after producing `dist/Badminton App/` — useful for spot-checks during pipeline edits.
+
+## Adding a feature
+
+The established pattern, in order:
+
+1. **Data layer change.** Update [`Models.cs`](BadmintonTournament.Server/Persistence/Models.cs) records first if the feature touches state shape. If the schema changes, update [`Entities/Entities.cs`](BadmintonTournament.Server/Persistence/Entities/Entities.cs) and add an EF migration:
+   ```powershell
+   dotnet ef migrations add <DescriptiveName> --project BadmintonTournament.Server --output-dir Persistence/Migrations
+   ```
+   Round-trip new fields through [`PersistenceMapper.cs`](BadmintonTournament.Server/Persistence/PersistenceMapper.cs) and [`MatchPrecompute.cs`](BadmintonTournament.Server/Persistence/MatchPrecompute.cs) where relevant.
+
+2. **API endpoint.** Add the route in [`StateApiEndpoints.cs`](BadmintonTournament.Server/Persistence/StateApiEndpoints.cs) with the full Swagger annotation set: `.WithName / .WithTags / .WithSummary / .WithDescription / .Produces<T> / .Accepts<T>`. New response shapes get a documentation DTO in [`ApiDocumentationDtos.cs`](BadmintonTournament.Server/Persistence/ApiDocumentationDtos.cs).
+
+3. **Frontend.** Add the call to [`api.ts`](BadmintonTournament.Server/ClientApp/src/api.ts), wire the screen, update [`types.ts`](BadmintonTournament.Server/ClientApp/src/types.ts) if response shapes are new.
+
+4. **Test.** Server: an xUnit integration test under [`tests/BadmintonTournament.Tests/`](tests/BadmintonTournament.Tests/) using `WebApplicationFactory<Program>`. Client: a vitest case under `ClientApp/src/lib/__tests__/` for any pure helper.
+
+### Curl-parity testing
+
+For changes that affect the wire shape of `/api/state`, `/api/match/{id}`, or any `/api/wasp/*` endpoint, do a curl-parity check before merging. Spin up the previous version (a tagged commit, or the released zip) on one port and the new version on another, seed both with equivalent state, and `diff` the responses. Identical except for timestamps is the bar — anything else is a contract change that needs a coordinated downstream update.
+
+Same pattern applies to the SignalR event payloads if you change them.
+
+## Document map
+
+| Document | Audience | Path |
+|---|---|---|
+| README.md | Developers (this file) | [`README.md`](README.md) |
+| USER-MANUAL.md | Tournament scorers | [`USER-MANUAL.md`](USER-MANUAL.md) |
+| WASP3D-INTEGRATION.md | Broadcast graphics team | [`WASP3D-INTEGRATION.md`](WASP3D-INTEGRATION.md) |
+| README.txt | End users (ships in the zip) | Generated by `Build/build-release.ps1` into `dist/Badminton App/README.txt` |
+| Swagger UI | API consumers | `http://<host>:<port>/swagger` (live, served by the running app) |
+
+## Known limitations / out of scope
+
+- **No authentication.** The server has no auth layer and binds to `127.0.0.1` by default. For multi-machine LAN setups the operator changes `host` to `0.0.0.0` and opens the port through Windows Firewall — there's no user model. This is a deliberate choice for an internal-tool deployment; don't expose the port to the public internet.
+- **LAN-only deployment.** The Wasp3D integration assumes broadcast graphics share a network drive (`X:\Wasp3D\Textures\…`) with the operator machine. Cross-network or cloud deployments would need a different asset distribution story.
+- **Single-process.** All scoring goes through one in-process `MasterStateRepository` lock. Multiple operator machines can connect to the same server, but they all serialize through the same gate. Horizontal scaling is not in scope.
+- **No UDT projection for Wasp3D.** Graphics scenes pull data via HTTP polling (or SignalR-driven refetch), not via UDT or any other push-based format. See [WASP3D-INTEGRATION.md §4](WASP3D-INTEGRATION.md) for the recommended polling cadence.
+- **Windows-only release artifact.** The publish target is `win-x64` only. The .NET source is portable, but the release zip and Wasp3D path conventions assume Windows.
+- **No multi-tournament concurrency.** Two operators can score different matches in the same tournament concurrently, but two operators scoring the *same* match will produce a last-write-wins outcome — coordinate offline.
+- **Country list is built-in.** Adding a country requires editing both [`Persistence/Countries.cs`](BadmintonTournament.Server/Persistence/Countries.cs) and [`ClientApp/src/lib/countries.ts`](BadmintonTournament.Server/ClientApp/src/lib/countries.ts) and re-publishing.
