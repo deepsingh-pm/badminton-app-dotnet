@@ -380,7 +380,15 @@ Run -exe 'npm.cmd' -argv @('install','--no-fund','--no-audit') -cwd $ClientApp
 Step "npm run build (production SPA bundle, no source maps)"
 Run -exe 'npm.cmd' -argv @('run','build') -cwd $ClientApp
 
-Step "dotnet publish (self-contained, single-file, ready-to-run, no symbols)"
+Step "dotnet publish (self-contained, single-file, no symbols)"
+# ReadyToRun is disabled because the .NET 10 SDK's CrossGen tool crashes
+# with an Access Violation while pre-compiling this codebase's assemblies
+# (NETSDK1096: "Optimizing assemblies for performance failed."). Re-enable
+# `-p:PublishReadyToRun=true` once the SDK ships a fix — record the SDK
+# version that builds cleanly so future bumps know what threshold to test
+# against. The runtime cost of leaving it off is a few hundred ms of
+# first-launch JIT; correctness, throughput, and steady-state perf are
+# unaffected.
 $publishArgs = @(
     'publish', $Server,
     '-c','Release',
@@ -388,7 +396,7 @@ $publishArgs = @(
     '--self-contained',
     '-o', $Staging,
     '-p:PublishSingleFile=true',
-    '-p:PublishReadyToRun=true',
+    '-p:PublishReadyToRun=false',
     '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:DebugType=None',
     '-p:DebugSymbols=false',
