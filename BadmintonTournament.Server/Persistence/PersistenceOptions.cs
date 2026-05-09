@@ -1,7 +1,23 @@
 namespace BadmintonTournament.Server.Persistence;
 
-// Mirrors the Node config.json shape so a future shared-config story is easy.
 // Section name in appsettings.json: "Persistence".
+//
+// v2 layout:
+//
+//   Persistence
+//     OutputDirectory      — base dir for the SQLite DB and JSON export
+//     MasterFilename       — kept for /api/config compatibility and v1 import
+//                            detection (look for this filename when no DB
+//                            exists yet)
+//     PrettyPrint          — JSON export indentation
+//     EnableJsonExport     — derived JSON view written after every SQL save
+//     JsonExportFilename   — name of the JSON export file
+//     Database
+//       ConnectionString   — explicit override; default is computed from
+//                            OutputDirectory + DatabaseFilename
+//       DatabaseFilename
+//     Assets
+//       Flags / Photos     — Wasp3D texture paths (unchanged in v2)
 public sealed class PersistenceOptions
 {
     public const string SectionName = "Persistence";
@@ -10,13 +26,16 @@ public sealed class PersistenceOptions
     public string MasterFilename { get; set; } = "badminton.json";
     public bool PrettyPrint { get; set; } = true;
 
-    // Best-effort SQLite export of the master state. Regenerated on every
-    // successful JSON write. JSON is the source of truth; the SQLite file
-    // is a derived, read-only analytical view (Wasp3D ODBC scenes, ad-hoc
-    // SQL queries). A failed export is logged but does not fail the JSON
-    // write — set EnableSqliteExport = false to skip it entirely.
-    public bool EnableSqliteExport { get; set; } = true;
-    public string SqliteExportFilename { get; set; } = "badminton-export.db";
+    // Best-effort JSON view of the master state. Regenerated on every
+    // successful SQL save. SQLite is the source of truth in v2; the JSON
+    // file is a derived export so legacy tooling (Wasp3D ODBC scenes that
+    // pre-date the SQL exporter, ad-hoc inspection) keeps working. A failed
+    // export is logged but does not fail the SQL write — set
+    // EnableJsonExport = false to skip it entirely.
+    public bool EnableJsonExport { get; set; } = true;
+    public string JsonExportFilename { get; set; } = "badminton-export.json";
+
+    public DatabaseOptions Database { get; set; } = new();
 
     public AssetsOptions Assets { get; set; } = new();
 
@@ -26,6 +45,29 @@ public sealed class PersistenceOptions
         if (OutputDirectory.StartsWith(@"\\") || OutputDirectory.StartsWith("//")) return OutputDirectory;
         return Path.GetFullPath(Path.Combine(contentRoot, OutputDirectory));
     }
+
+    public string ResolveDatabasePath(string contentRoot)
+    {
+        var dir = ResolveOutputDirectory(contentRoot);
+        return Path.Combine(dir, Database.DatabaseFilename);
+    }
+
+    public string ResolveConnectionString(string contentRoot)
+    {
+        if (!string.IsNullOrEmpty(Database.ConnectionString)) return Database.ConnectionString!;
+        return $"Data Source={ResolveDatabasePath(contentRoot)}";
+    }
+}
+
+public sealed class DatabaseOptions
+{
+    // Optional — when set, overrides the computed default. Leave null/empty
+    // in production; the default puts the DB next to the JSON export under
+    // OutputDirectory, which is exactly where v1 deployments expected
+    // scoring data to live.
+    public string? ConnectionString { get; set; }
+
+    public string DatabaseFilename { get; set; } = "badminton.db";
 }
 
 public sealed class AssetsOptions

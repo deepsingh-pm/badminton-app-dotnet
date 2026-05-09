@@ -140,14 +140,14 @@ public static class StateApiEndpoints
                         TournamentId: id,
                         Name: string.IsNullOrEmpty(gName) ? $"Group {(char)('A' + i)}" : gName,
                         Index: obj["index"]?.GetValue<int?>() ?? i,
-                        TeamIds: Migrations.ReadStringList(obj["teamIds"]),
-                        MatchIds: Migrations.ReadStringList(obj["matchIds"])
+                        TeamIds: StateBuilder.ReadStringList(obj["teamIds"]),
+                        MatchIds: StateBuilder.ReadStringList(obj["matchIds"])
                     );
                     groupsForT.Add(newG);
                 }
             }
 
-            var newT = Migrations.BuildTournamentSkeleton(tournamentNode, groupsForT);
+            var newT = StateBuilder.BuildTournamentSkeleton(tournamentNode, groupsForT);
 
             var tournaments = new Dictionary<string, Tournament>(state.Tournaments) { [id] = newT };
 

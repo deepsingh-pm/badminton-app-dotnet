@@ -76,8 +76,12 @@ function Write-ConfigJson([string]$Path) {
     "OutputDirectory": "./scoring-output",
     "MasterFilename": "badminton.json",
     "PrettyPrint": true,
-    "EnableSqliteExport": true,
-    "SqliteExportFilename": "badminton-export.db",
+    "EnableJsonExport": true,
+    "JsonExportFilename": "badminton-export.json",
+
+    "Database": {
+      "DatabaseFilename": "badminton.db"
+    },
 
     "Assets": {
       "Flags": {
@@ -207,10 +211,14 @@ function Write-ClientReadme([string]$Path, [string]$Version) {
         '  Persistence.PrettyPrint',
         '                     true -> human-readable indented JSON. Default: true',
         '',
-        '  Persistence.EnableSqliteExport',
-        '                     true -> regenerate a sibling .db file on every',
-        '                     write. Read-only analytical view; safe to drop.',
-        '                     Default: true',
+        '  Persistence.EnableJsonExport',
+        '                     true -> regenerate a sibling JSON file on every',
+        '                     write. Derived export of the SQLite database;',
+        '                     safe to drop. Default: true',
+        '',
+        '  Persistence.Database.DatabaseFilename',
+        '                     Name of the SQLite database file (the source of',
+        '                     truth in this build). Default: badminton.db',
         '',
         '',
         '  Country Flags',

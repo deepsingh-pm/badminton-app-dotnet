@@ -9,7 +9,7 @@ namespace BadmintonTournament.Server.Persistence;
 //   v2: flat — tournaments[] still array; matches dict keyed by id; teamA stored thin
 //   v3: tournaments dict; matches dict; teamA fully expanded; precomputed fields
 // Any older file is normalized to v3 on first read; the next write persists it.
-internal static class Migrations
+internal static class StateBuilder
 {
     public static MasterState MigrateV1ToV3(JsonNode root, JsonSerializerOptions jsonOptions, Func<long> nowMs)
     {

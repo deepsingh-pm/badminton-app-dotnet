@@ -457,7 +457,7 @@ public sealed class FlagPathResolutionTests : IDisposable
                     ["Persistence:OutputDirectory"] = TempDir,
                     ["Persistence:MasterFilename"] = "badminton.json",
                     ["Persistence:PrettyPrint"] = "true",
-                    ["Persistence:EnableSqliteExport"] = "false",
+                    ["Persistence:EnableJsonExport"] = "false",
                     ["Persistence:Assets:Flags:Wasp3dPath"] = _wasp3dPath,
                     ["Persistence:Assets:Flags:FilenameKey"] = _filenameKey,
                     ["Persistence:Assets:Flags:Extension"] = _extension,
