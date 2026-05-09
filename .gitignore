@@ -96,3 +96,9 @@ BadmintonTournament.Server/wwwroot/
 
 # Local parity-test scratch
 .parity-out/
+
+# Claude Code local files
+.claude/
+
+# Claude Code local files
+.claude/
