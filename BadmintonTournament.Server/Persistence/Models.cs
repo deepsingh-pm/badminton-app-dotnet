@@ -20,9 +20,20 @@ public record Player(
 // stays terse and pre-existing v3 files (no servers field on disk) still
 // deserialise cleanly. Always emitted as [] on write — never omitted —
 // to match Node's output.
+//
+// `Scorers` is the parallel per-rally scoring log: Scorers[i] is the
+// side ('A' or 'B') that scored the (i+1)-th rally. Same length contract
+// as Servers — together they pin "who served" + "who scored" for each
+// rally so the scoring-screen undo can reverse exactly the right side.
+// Without this, the prior heuristic of "decrement the higher-scoring
+// side" got it wrong every time service flipped on the rally being
+// undone. Pre-existing matches without Scorers on disk arrive as an
+// empty list; the client falls back to deriving from Servers + the
+// post-rally next server.
 public record Game(int ScoreA, int ScoreB, string? Winner)
 {
     public List<string> Servers { get; init; } = new();
+    public List<string> Scorers { get; init; } = new();
 }
 
 public record CurrentGame(int Index, int ScoreA, int ScoreB);

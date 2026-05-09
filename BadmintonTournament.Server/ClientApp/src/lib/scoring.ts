@@ -93,6 +93,119 @@ export function teamSideForPlayer(
   return null;
 }
 
+// Reconstruct the per-rally scoring side from a game's service log when
+// the game has no recorded `scorers[]` (matches written before scorer
+// tracking landed). The derivation rule is the inverse of nextServerFor:
+//
+//   * If service was retained for the next rally — i.e. the next server
+//     is on the same team as the previous server — then the serving side
+//     scored.
+//   * If service flipped to the other team, the receiving side scored.
+//
+// `nextServerAfterLast` is the player who would serve the rally AFTER the
+// last entry in servers[] — i.e. match.servingPlayerId at the moment the
+// caller is reading. When unknown (game just won, server cleared), the
+// last rally's scorer is treated as the same team as the last server (a
+// best-effort default; undo across game boundaries is guarded against
+// elsewhere). Earlier rallies are unaffected because each rally's "next
+// server" is the next entry in servers[].
+//
+// Returns an array of length servers.length. Returns [] for empty input.
+export function deriveScorersFromServers(
+  servers: ReadonlyArray<string>,
+  nextServerAfterLast: string | null | undefined,
+  teamA: WorkingTeam | undefined,
+  teamB: WorkingTeam | undefined,
+): ('A' | 'B')[] {
+  const out: ('A' | 'B')[] = [];
+  for (let i = 0; i < servers.length; i++) {
+    const here = teamSideForPlayer(servers[i], teamA, teamB);
+    const next = i + 1 < servers.length
+      ? teamSideForPlayer(servers[i + 1], teamA, teamB)
+      : teamSideForPlayer(nextServerAfterLast, teamA, teamB);
+    if (here === null) {
+      // Server doesn't resolve to either team — defensive: skip rather
+      // than guess. Caller should surface this as "scorers unknown".
+      out.push('A');
+      continue;
+    }
+    if (next === null) {
+      // No post-rally next server known. Treat as service-retained.
+      out.push(here);
+      continue;
+    }
+    out.push(here === next ? here : (here === 'A' ? 'B' : 'A'));
+  }
+  return out;
+}
+
+export interface UndoResult {
+  game: { scoreA: number; scoreB: number; servers: string[]; scorers: ('A' | 'B')[] };
+  restoredServerId: string | null;
+  scoredSide: 'A' | 'B' | null;
+}
+
+// Reverse the last scored rally in a game. The recorded scorers[] log is
+// authoritative; for legacy games written before scorer tracking landed,
+// we derive the popped rally's scorer from the service log (service-
+// retained → server's team scored; service-flipped → receiver scored).
+//
+// Returns the post-undo game + the player who should now be serving (the
+// pre-rally server we just popped) + which side's score was decremented
+// (mostly for tests / telemetry — callers don't need it for state
+// management).
+//
+// `currentServerId` is match.servingPlayerId at the moment undo is invoked
+// — i.e. who would have served the NEXT rally. Used as the post-rally
+// next server for the legacy fallback derivation.
+//
+// Returns null in all fields when the game has no rallies to undo.
+export function undoLastRally(
+  game: { scoreA: number; scoreB: number; servers?: string[]; scorers?: ('A' | 'B')[] },
+  currentServerId: string | null | undefined,
+  teamA: WorkingTeam | undefined,
+  teamB: WorkingTeam | undefined,
+): UndoResult | null {
+  if (game.scoreA + game.scoreB === 0) return null;
+
+  const servers = (game.servers || []).slice();
+  const scorers = (game.scorers || []).slice();
+  const poppedServer = servers.pop();
+  let scoredSide: 'A' | 'B' | undefined = scorers.pop();
+
+  if (scoredSide === undefined) {
+    // Legacy game without recorded scorers — derive from the full service
+    // log + the post-rally next server. Take the LAST entry of the
+    // derivation (covers the rally we just popped).
+    const fullServers = game.servers || [];
+    const derived = deriveScorersFromServers(fullServers, currentServerId, teamA, teamB);
+    scoredSide = derived[derived.length - 1];
+  }
+
+  let nextScoreA = game.scoreA;
+  let nextScoreB = game.scoreB;
+  if (scoredSide === 'A') {
+    nextScoreA = Math.max(0, nextScoreA - 1);
+  } else if (scoredSide === 'B') {
+    nextScoreB = Math.max(0, nextScoreB - 1);
+  } else {
+    // Pre-service-tracking match (no servers, no scorers, no recorded
+    // server id). Fall back to the legacy "decrement higher score"
+    // heuristic so undo still does something for very old data.
+    if (nextScoreA >= nextScoreB) {
+      nextScoreA = Math.max(0, nextScoreA - 1);
+    } else {
+      nextScoreB = Math.max(0, nextScoreB - 1);
+    }
+  }
+
+  return {
+    game: { scoreA: nextScoreA, scoreB: nextScoreB, servers, scorers },
+    restoredServerId: poppedServer ?? null,
+    scoredSide: scoredSide ?? null,
+  };
+}
+
 // Compute who serves the next rally given the previous server, who won
 // the rally (winnerSide), and the post-rally scores. v1 ruleset:
 //

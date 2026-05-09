@@ -31,6 +31,10 @@ namespace BadmintonTournament.Server.Persistence.Migrations
                     b.Property<int>("ScoreB")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ScorersJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ServersJson")
                         .IsRequired()
                         .HasColumnType("TEXT");

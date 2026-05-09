@@ -362,8 +362,10 @@ public static class StateApiEndpoints
                 if (g is not JsonObject go) continue;
                 var sa = go["scoreA"]?.GetValue<int?>() ?? 0;
                 var sb = go["scoreB"]?.GetValue<int?>() ?? 0;
-                // Carry the per-game pre-rally service log through unchanged.
-                // Empty list when absent (legacy match shape).
+                // Carry the per-game pre-rally service log + per-rally
+                // scoring log through unchanged. Empty lists when absent
+                // (legacy match shape — undo on the client falls back to
+                // service-flip derivation in that case).
                 var servers = new List<string>();
                 if (go["servers"] is JsonArray sa2)
                 {
@@ -373,7 +375,16 @@ public static class StateApiEndpoints
                         servers.Add(s.GetValue<string>());
                     }
                 }
-                games.Add(new Game(sa, sb, null) { Servers = servers });
+                var scorers = new List<string>();
+                if (go["scorers"] is JsonArray sc2)
+                {
+                    foreach (var s in sc2)
+                    {
+                        if (s is null) continue;
+                        scorers.Add(s.GetValue<string>());
+                    }
+                }
+                games.Add(new Game(sa, sb, null) { Servers = servers, Scorers = scorers });
             }
         }
         return new MatchInput

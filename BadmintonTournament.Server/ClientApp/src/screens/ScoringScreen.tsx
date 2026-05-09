@@ -6,7 +6,7 @@ import { ShuttleIcon } from '../components/ShuttleIcon';
 import { countryCode } from '../lib/countries';
 import { exportTournament } from '../lib/export';
 import type { WorkingTeam, WorkingTournament } from '../lib/pack';
-import { computeMatchState, gameWinner, nextServerFor, ROUND_LABELS } from '../lib/scoring';
+import { computeMatchState, gameWinner, nextServerFor, ROUND_LABELS, undoLastRally } from '../lib/scoring';
 import { saveTournament, tournamentFromState } from '../lib/storage';
 import type { MasterState, Player } from '../types';
 
@@ -97,12 +97,14 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
       : { a: currentGame.scoreA, b: currentGame.scoreB + 1 };
     const games = match.games.map((g, i) => {
       if (i !== currentGameIdx) return g;
-      // Append the *pre-rally* server to this game's service log so undo
-      // can restore it 1:1 without re-deriving anything.
+      // Append the *pre-rally* server and the scoring side to this game's
+      // logs so undo can restore both 1:1 without re-deriving anything.
+      // servers[] and scorers[] stay in lockstep (one entry per rally).
       const servers = (g.servers || []).concat(match.servingPlayerId!);
+      const scorers = (g.scorers || []).concat(side);
       return side === 'A'
-        ? { ...g, scoreA: g.scoreA + 1, servers }
-        : { ...g, scoreB: g.scoreB + 1, servers };
+        ? { ...g, scoreA: g.scoreA + 1, servers, scorers }
+        : { ...g, scoreB: g.scoreB + 1, servers, scorers };
     });
     const newServingPlayerId = nextServerFor(
       tournament.format,
@@ -125,16 +127,15 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
     let restoredServer: string | null = match.servingPlayerId;
     for (let i = games.length - 1; i >= 0; i--) {
       if (games[i].scoreA + games[i].scoreB > 0) {
-        // Pop the pre-rally server from the service log; this becomes
-        // the current server again.
-        const servers = (games[i].servers || []).slice();
-        const popped = servers.pop();
-        if (popped !== undefined) restoredServer = popped;
-        if (games[i].scoreA >= games[i].scoreB) {
-          games[i] = { ...games[i], scoreA: Math.max(0, games[i].scoreA - 1), servers };
-        } else {
-          games[i] = { ...games[i], scoreB: Math.max(0, games[i].scoreB - 1), servers };
-        }
+        // undoLastRally is the pure decrement+pop logic — uses the
+        // recorded scorers[] when present, falls back to deriving from
+        // servers + servingPlayerId for legacy games. Lifted out of the
+        // component so it's covered by the regression test for the
+        // A=4,B=1 → undo bug.
+        const result = undoLastRally(games[i], match.servingPlayerId, teamA, teamB);
+        if (!result) break;
+        if (result.restoredServerId !== null) restoredServer = result.restoredServerId;
+        games[i] = { ...games[i], ...result.game };
         // If we're on a game that was just empty (added by next-game), drop it.
         if (i === games.length - 1 && i > 0 && games[i].scoreA === 0 && games[i].scoreB === 0) {
           games = games.slice(0, -1);
@@ -154,7 +155,7 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
     if (ms.complete) return;
     if (!awaitingNextGame && !currentGameWinner) return;
     // Reset service: operator picks a fresh starting server for the new game.
-    const games = [...match.games, { scoreA: 0, scoreB: 0, servers: [] }];
+    const games = [...match.games, { scoreA: 0, scoreB: 0, servers: [], scorers: [] }];
     const updated: WorkingTournament = {
       ...tournament,
       matches: { ...tournament.matches, [matchId]: { ...match, games, servingPlayerId: null } },

@@ -40,6 +40,15 @@ export interface Game {
   // client code that constructs partial Games during edits doesn't have
   // to re-state the empty default.
   servers?: string[];
+  // Per-rally scoring log: scorers[i] is the side ('A'/'B') that scored
+  // the (i+1)-th rally of this game. Same length contract as servers[]
+  // — together they pin "who served" + "who scored" for every rally so
+  // undo can reverse exactly the right side without inferring from final
+  // score (which is wrong whenever service flipped on the rally being
+  // undone). Optional on the wire for backwards compatibility — pre-fix
+  // matches arrive with no scorers field; ScoringScreen.undoPoint
+  // reconstructs missing entries from servers + servingPlayerId.
+  scorers?: ('A' | 'B')[];
 }
 
 export interface CurrentGame {
@@ -197,7 +206,7 @@ export interface MatchInputBody {
   teamBId?: string;
   teamALabel?: string;
   teamBLabel?: string;
-  games?: { scoreA: number; scoreB: number; servers?: string[] }[];
+  games?: { scoreA: number; scoreB: number; servers?: string[]; scorers?: ('A' | 'B')[] }[];
   groupId?: string;
   round?: RoundCode;
   slot?: number;

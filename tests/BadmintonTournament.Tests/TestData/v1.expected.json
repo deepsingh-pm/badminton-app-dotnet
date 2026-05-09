@@ -208,13 +208,15 @@
           "scoreA": 21,
           "scoreB": 19,
           "winner": "teamA",
-          "servers": []
+          "servers": [],
+          "scorers": []
         },
         {
           "scoreA": 21,
           "scoreB": 18,
           "winner": "teamA",
-          "servers": []
+          "servers": [],
+          "scorers": []
         }
       ],
       "currentGame": {
@@ -275,19 +277,22 @@
           "scoreA": 15,
           "scoreB": 21,
           "winner": "teamB",
-          "servers": []
+          "servers": [],
+          "scorers": []
         },
         {
           "scoreA": 21,
           "scoreB": 17,
           "winner": "teamA",
-          "servers": []
+          "servers": [],
+          "scorers": []
         },
         {
           "scoreA": 23,
           "scoreB": 25,
           "winner": "teamB",
-          "servers": []
+          "servers": [],
+          "scorers": []
         }
       ],
       "currentGame": {
@@ -348,19 +353,22 @@
           "scoreA": 21,
           "scoreB": 18,
           "winner": "teamA",
-          "servers": []
+          "servers": [],
+          "scorers": []
         },
         {
           "scoreA": 19,
           "scoreB": 21,
           "winner": "teamB",
-          "servers": []
+          "servers": [],
+          "scorers": []
         },
         {
           "scoreA": 21,
           "scoreB": 15,
           "winner": "teamA",
-          "servers": []
+          "servers": [],
+          "scorers": []
         }
       ],
       "currentGame": {

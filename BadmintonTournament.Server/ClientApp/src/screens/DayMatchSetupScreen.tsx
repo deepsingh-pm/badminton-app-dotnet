@@ -95,7 +95,7 @@ export function DayMatchSetupScreen({
         id: matchId,
         teamA: teams[0].id,
         teamB: teams[1].id,
-        games: [{ scoreA: 0, scoreB: 0, servers: [] }],
+        games: [{ scoreA: 0, scoreB: 0, servers: [], scorers: [] }],
         // Packed inside the synthetic group below; the server precomputes the
         // dayMatch shape from the parent tournament type.
         stage: 'group' as const,

@@ -164,6 +164,38 @@ public class PersistenceTests
     }
 
     [Fact]
+    public async Task Match_round_trip_preserves_per_rally_scorers()
+    {
+        // Pin that the per-rally scoring side survives the SQL persist + JSON
+        // export + SQL hydrate cycle. Without this the client-side undo fix
+        // would lose its source of truth on every save/reload and silently
+        // fall back to deriving from the service log — equivalent in
+        // happy-path cases but defensive coverage matters for service-flip
+        // edge cases the derivation has to reconstruct.
+        var dir = MakeTempDir();
+        var repo = BuildRepo(dir);
+
+        var seeded = BuildSimpleState();
+        var m = seeded.Matches["m_x"] with
+        {
+            Games = new() { new Game(2, 1, null)
+            {
+                Servers = new() { "p_a", "p_a", "p_b" },
+                Scorers = new() { "A", "A", "B" },
+            } },
+            CurrentGame = new CurrentGame(0, 2, 1),
+            ServingPlayerId = "p_a",
+        };
+        await repo.WriteAsync(seeded with { Matches = new Dictionary<string, Match> { ["m_x"] = m } });
+
+        var fresh = BuildRepo(dir);
+        var readBack = await fresh.ReadAsync();
+        var rm = readBack.Matches["m_x"];
+
+        Assert.Equal(new[] { "A", "A", "B" }, rm.Games[0].Scorers);
+    }
+
+    [Fact]
     public async Task Match_with_no_serving_metadata_round_trips_to_null_and_empty_servers()
     {
         var dir = MakeTempDir();

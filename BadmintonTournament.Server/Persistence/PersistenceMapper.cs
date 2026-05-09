@@ -178,6 +178,7 @@ internal static class PersistenceMapper
                     ScoreB = game.ScoreB,
                     Winner = game.Winner,
                     ServersJson = JsonSerializer.Serialize(game.Servers, InternalJson),
+                    ScorersJson = JsonSerializer.Serialize(game.Scorers, InternalJson),
                 });
             }
         }
@@ -376,7 +377,10 @@ internal static class PersistenceMapper
                     var servers = string.IsNullOrEmpty(g.ServersJson)
                         ? new List<string>()
                         : (JsonSerializer.Deserialize<List<string>>(g.ServersJson, InternalJson) ?? new List<string>());
-                    return new Game(g.ScoreA, g.ScoreB, g.Winner) { Servers = servers };
+                    var scorers = string.IsNullOrEmpty(g.ScorersJson)
+                        ? new List<string>()
+                        : (JsonSerializer.Deserialize<List<string>>(g.ScorersJson, InternalJson) ?? new List<string>());
+                    return new Game(g.ScoreA, g.ScoreB, g.Winner) { Servers = servers, Scorers = scorers };
                 })
                 .ToList();
 

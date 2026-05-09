@@ -103,11 +103,17 @@ internal static class MatchPrecompute
         var games = rawGames.Select(g =>
         {
             var w = GameWinnerOf(g.ScoreA, g.ScoreB, rules);
-            // Preserve the per-game pre-rally service log across writes.
-            // Pre-existing matches without `servers` on disk arrive as an
-            // empty list (Game's default), which is the correct migration
-            // outcome — no spurious history materialises.
-            return new Game(g.ScoreA, g.ScoreB, w) { Servers = g.Servers.ToList() };
+            // Preserve the per-game pre-rally service log + the per-rally
+            // scoring log across writes. Pre-existing matches without
+            // `servers` / `scorers` on disk arrive as empty lists (Game's
+            // default), which is the correct migration outcome — no
+            // spurious history materialises and undo falls back to the
+            // service-flip derivation.
+            return new Game(g.ScoreA, g.ScoreB, w)
+            {
+                Servers = g.Servers.ToList(),
+                Scorers = g.Scorers.ToList(),
+            };
         }).ToList();
 
         int gamesWonA = 0, gamesWonB = 0, lastDecidedIdx = -1;

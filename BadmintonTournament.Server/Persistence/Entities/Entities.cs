@@ -144,8 +144,9 @@ public sealed class MatchEntity
 
 // One row per played-or-in-progress game inside a match. Composite PK
 // (MatchId, GameIndex) makes "third game of match X" a primary-key lookup.
-// The per-game pre-rally service log lives in ServersJson alongside the
-// row — list-shaped, only ever read with the parent game.
+// The per-game pre-rally service log and per-rally scoring log live in
+// JSON columns alongside the row — both list-shaped, only ever read with
+// the parent game.
 [Table("Games")]
 [PrimaryKey(nameof(MatchId), nameof(GameIndex))]
 public sealed class GameEntity
@@ -157,6 +158,7 @@ public sealed class GameEntity
     [MaxLength(8)]
     public string? Winner { get; set; }
     public string ServersJson { get; set; } = "[]";
+    public string ScorersJson { get; set; } = "[]";
 }
 
 // Singleton — Id is always 1. Holding it in an ordinary table keeps EF Core's
