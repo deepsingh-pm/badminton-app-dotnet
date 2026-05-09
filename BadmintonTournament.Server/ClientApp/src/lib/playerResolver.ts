@@ -10,6 +10,7 @@
 // passes (e.g. a new tournament started later) the same name still
 // auto-fills from roster as expected.
 
+import { uploadPhotoDataUrl } from '../api';
 import { countryCode, expandCountryClient } from './countries';
 import { uid } from './uid';
 import type { Player } from '../types';
@@ -84,4 +85,31 @@ export function resolvePlayer(
   // for future passes; this fresh record is intentionally a sibling.
   ctx.usedIds.add(id);
   return created;
+}
+
+// Migrate every "data:image/..." photo on resolved players to the
+// shared-drive file store and clear the inline field. Run between
+// resolve and save so the persisted player records carry photo: ""
+// — the file is the source of truth from then on.
+//
+// Mutates ctx.newPlayers and ctx.updatedPlayers in place. Failures
+// (network, server-side write rejected) leave the data: URL on the
+// player record so a retry on next save can pick it up; the operator
+// won't lose their pick. Best-effort, never throws.
+export async function uploadInlinePhotos(ctx: ResolveContext): Promise<void> {
+  const all = [...ctx.newPlayers, ...ctx.updatedPlayers];
+  await Promise.all(
+    all.map(async (p) => {
+      if (!p.photo || !p.photo.startsWith('data:image/')) return;
+      const ok = await uploadPhotoDataUrl(p.id, p.photo);
+      if (!ok) return;
+      // Mutate the resolver's pushed records so the subsequent
+      // PUT /api/tournament + PUT /api/player calls ship photo: ""
+      // and the master state never grows by the data URL again.
+      const idxNew = ctx.newPlayers.findIndex((x) => x.id === p.id);
+      if (idxNew >= 0) ctx.newPlayers[idxNew] = { ...ctx.newPlayers[idxNew], photo: '' };
+      const idxUpd = ctx.updatedPlayers.findIndex((x) => x.id === p.id);
+      if (idxUpd >= 0) ctx.updatedPlayers[idxUpd] = { ...ctx.updatedPlayers[idxUpd], photo: '' };
+    }),
+  );
 }

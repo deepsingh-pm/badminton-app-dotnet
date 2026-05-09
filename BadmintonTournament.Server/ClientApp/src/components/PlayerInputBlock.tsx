@@ -1,5 +1,6 @@
 import { Camera, Globe, X } from 'lucide-react';
 import { useEffect, useRef, type ChangeEvent, type MouseEvent } from 'react';
+import { photoAssetUrl } from '../api';
 import { COUNTRIES_SORTED, countryCode } from '../lib/countries';
 import { compressImageFile } from '../lib/image';
 import type { Player } from '../types';
@@ -7,8 +8,19 @@ import { Avatar } from './Avatar';
 import { Flag } from './Flag';
 
 export interface PlayerFormValue {
+  // Optional player id. Set when the form is editing an existing roster
+  // record (so the preview Avatar can load the saved photo from
+  // /api/asset/photo/{id}.jpg). Left unset for fresh-name entries —
+  // the parent form mints an id on submit.
+  id?: string;
   name: string;
   country: string;
+  // Transient photo channel. During the brief window between picking a
+  // file and submitting the form, this holds a "data:image/jpeg;base64,..."
+  // preview URL. Form submit detects the data: prefix, uploads the bytes
+  // to /api/asset/photo/{id}, and clears the field — by the time the
+  // player record is persisted, photo is "" and the file lives on the
+  // shared drive.
   photo: string;
 }
 
@@ -36,6 +48,7 @@ export function PlayerInputBlock({
   const name = value?.name || '';
   const country = value?.country || '';
   const photo = value?.photo || '';
+  const id = value?.id || '';
 
   useEffect(() => {
     const trimmed = name.trim();
@@ -47,10 +60,20 @@ export function PlayerInputBlock({
     const updates: PlayerFormUpdate = {};
     const existingCode = countryCode(existing.country);
     if (!country && existingCode) updates.country = existingCode;
-    if (!photo && existing.photo) updates.photo = existing.photo;
+    // Adopt the existing player's id so the Avatar preview loads their
+    // saved photo from the shared drive. We do NOT copy `existing.photo`
+    // — post-migration that field is always empty; the file lives on
+    // disk and the asset URL serves it.
+    if (!id && existing.id) updates.id = existing.id;
     if (Object.keys(updates).length) onChange(updates);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, roster]);
+
+  // Avatar source order: a transient data: URL the operator just picked
+  // wins (so the picker preview is instant); otherwise a saved player's
+  // shared-drive photo via the asset endpoint; otherwise fall through to
+  // the initials placeholder rendered inside Avatar.
+  const previewSrc = photo || (id ? photoAssetUrl(id) : '');
 
   const onPickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -73,10 +96,10 @@ export function PlayerInputBlock({
           type="button"
           onClick={() => fileRef.current?.click()}
           className="relative block group"
-          title={photo ? 'Change photo' : 'Add photo'}
+          title={(photo ? 'Change photo' : 'Add photo') + ' — saved to the shared drive when you create the match. Other devices see it automatically.'}
           aria-label="Upload photo"
         >
-          <Avatar photo={photo} name={name} size={44} />
+          <Avatar src={previewSrc} name={name} size={44} />
           <span className="absolute -bottom-0.5 -right-0.5 bg-court text-ink rounded-full p-1 border-2 border-ink group-hover:bg-live">
             <Camera className="w-2.5 h-2.5" />
           </span>

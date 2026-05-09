@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
-import { makeResolveContext, resolvePlayer } from '../lib/playerResolver';
+import { makeResolveContext, resolvePlayer, uploadInlinePhotos } from '../lib/playerResolver';
 import {
   buildRoundRobin,
   DEFAULT_RULES,
@@ -160,6 +160,10 @@ export function SetupScreen({
       updatedAt: now,
     };
 
+    // Migrate any data: URL photos picked during setup into shared-drive
+    // files BEFORE persisting the player records — keeps the master
+    // state lean (post-migration the photo field is always empty).
+    await uploadInlinePhotos(ctx);
     await saveTournament(tournament, ctx.newPlayers);
     await Promise.all(ctx.updatedPlayers.map((p) => savePlayer(p)));
     onCreated(tournament);

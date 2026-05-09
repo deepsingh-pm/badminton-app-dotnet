@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Field } from '../components/Field';
 import { PlayerInputBlock } from '../components/PlayerInputBlock';
 import { RulesPicker } from '../components/RulesPicker';
-import { makeResolveContext, resolvePlayer } from '../lib/playerResolver';
+import { makeResolveContext, resolvePlayer, uploadInlinePhotos } from '../lib/playerResolver';
 import { DEFAULT_RULES } from '../lib/scoring';
 import { loadDefaults, loadPlayers, savePlayer, saveTournament } from '../lib/storage';
 import { uid } from '../lib/uid';
@@ -122,6 +122,9 @@ export function DayMatchSetupScreen({
       updatedAt: now,
     };
 
+    // Migrate any data: URL photos picked during setup into shared-drive
+    // files BEFORE persisting the player records.
+    await uploadInlinePhotos(ctx);
     await saveTournament(tournament, ctx.newPlayers);
     await Promise.all(ctx.updatedPlayers.map((p) => savePlayer(p)));
     onCreated(tournament, matchId);

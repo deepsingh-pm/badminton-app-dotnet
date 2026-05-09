@@ -130,3 +130,42 @@ export async function getWaspPlayer(playerId: string): Promise<WaspPlayer | null
     throw err;
   }
 }
+
+// ---------- assets ----------
+
+// Stable URL for a player's photo on the shared drive. The server proxy
+// resolves this against <Persistence.Assets.Photos.Wasp3dPath> with a
+// fallback to the local cache directory; 404 means "no file uploaded
+// yet" — Avatar's onError swaps in an initials placeholder.
+export const photoAssetUrl = (playerId: string): string =>
+  `/api/asset/photo/${encodeURIComponent(playerId)}.jpg`;
+
+// Upload raw image bytes to /api/asset/photo/{playerId}. Use during
+// player setup form submission to migrate a freshly-picked data: URL
+// into a shared-drive file. Returns true on success; the caller then
+// clears the player's inline photo field.
+export async function uploadPhotoDataUrl(playerId: string, dataUrl: string): Promise<boolean> {
+  if (!playerId || !dataUrl.startsWith('data:image/')) return false;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return false;
+  const meta = dataUrl.substring(0, commaIdx);
+  if (!meta.includes(';base64')) return false;
+  // Decode the base64 chunk into a Blob so fetch can ship it as raw
+  // bytes — same path the upload endpoint expects.
+  const b64 = dataUrl.substring(commaIdx + 1);
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const mimeMatch = meta.match(/^data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  try {
+    const res = await fetch(`/api/asset/photo/${encodeURIComponent(playerId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': mime },
+      body: bytes,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

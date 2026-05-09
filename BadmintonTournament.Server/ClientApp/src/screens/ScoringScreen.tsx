@@ -1,5 +1,6 @@
 import { ArrowRight, Award, ChevronLeft, Crown, Download, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { photoAssetUrl } from '../api';
 import { Avatar } from '../components/Avatar';
 import { Flag } from '../components/Flag';
 import { ShuttleIcon } from '../components/ShuttleIcon';
@@ -294,7 +295,7 @@ export function ScoringScreen({ tournamentId, matchId, state, onBack }: Props) {
                       onClick={() => setServer(p.id)}
                       className="border-2 border-ink p-3 text-left hover:bg-court hover:text-ink flex items-center gap-3 transition-colors"
                     >
-                      <Avatar photo={p.photo} name={p.name} size={40} />
+                      <Avatar src={p.id ? photoAssetUrl(p.id) : null} name={p.name} size={40} />
                       <div className="flex-1 min-w-0">
                         <div className="font-display text-base md:text-lg font-semibold truncate">{p.name || 'Player'}</div>
                         <div className="font-mono text-[10px] uppercase tracking-widest opacity-70">Side {side}</div>
@@ -414,7 +415,7 @@ function PlayerStrip({
               title={p.id ? `Set ${p.name} as server` : ''}
               className={`relative shrink-0 cursor-pointer rounded-full transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent ${isServing ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg' : ''}`}
             >
-              <Avatar photo={p.photo} name={p.name} size={56} />
+              <Avatar src={p.id ? photoAssetUrl(p.id) : null} name={p.name} size={56} />
               {isServing && (
                 <span
                   className="absolute -top-1 -right-1 bg-accent text-bg rounded-full p-1 border-2 border-ink flex items-center justify-center"

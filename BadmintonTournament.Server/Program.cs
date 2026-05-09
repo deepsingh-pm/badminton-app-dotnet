@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BadmintonTournament.Server.Persistence;
 using BadmintonTournament.Server.Realtime;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 
 // Production env detection has to happen BEFORE WebApplication.CreateBuilder
@@ -136,7 +137,21 @@ app.MapGet("/api/health", () => Results.Ok(new HealthResponse { Status = "ok" })
    .Produces<HealthResponse>(StatusCodes.Status200OK);
 
 app.MapStateApi();
+app.MapAssetEndpoints();
 app.MapHub<EventsHub>("/hubs/events");
+
+// One-shot migration of legacy inline base64 photos into shared-drive
+// files. Triggers the repo's lazy init (EnsureCreatedAsync, legacy v1
+// JSON import, hydrate) and then walks every player with a data-URL
+// Photo, writes the bytes to disk, and clears the field. No-op on
+// fresh deploys; rerunnable cheaply on every startup. Skipped in
+// Testing so unit tests retain control over their fixtures.
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    var repo = app.Services.GetRequiredService<MasterStateRepository>();
+    var persistenceOptions = app.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value;
+    await PhotoMigrator.MigrateAsync(repo, persistenceOptions, app.Environment.ContentRootPath);
+}
 
 if (app.Environment.IsDevelopment())
 {

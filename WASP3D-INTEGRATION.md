@@ -73,7 +73,13 @@ X:\Wasp3D\Textures\Players\p_8eu5puyl.jpg
 
 Player IDs are stable strings minted when the operator first adds a player. To find the ID for a specific player, hit `/api/state` and look under `players` — the keys are the IDs.
 
-### 2.5 Sanity test
+### 2.5 The asset drive is shared with the web UI
+
+Worth flagging up front: the same files at `X:\Wasp3D\Textures\Flags\` and `X:\Wasp3D\Textures\Players\` that your scenes bind to are **also what the operator's web UI displays.** The web UI fetches them through a server-side proxy (`/api/asset/photo/{id}.jpg`, `/api/asset/flag/{name}.png`); your scenes load them directly off the network drive. Same files, two consumers.
+
+Practically: if you drop a new flag PNG on the share, it appears both in the operator's tournament-setup screen *and* in your bracket scene the next time either fetches it. There's no separate "operator copy" / "broadcast copy" anymore — single source of truth. If the operator uploads a new player photo via the web UI's photo picker, the bytes are written to `X:\Wasp3D\Textures\Players\<playerId>.jpg`; your player intro scene picks it up next refresh.
+
+### 2.6 Sanity test
 
 Hit `http://<host>:<port>/api/wasp/current-match` in a browser. If a match is being scored, you'll see a populated payload. If not, you'll see `{"exists": false, ...}` — that's normal between matches. Either is fine for confirming the wiring is alive.
 

@@ -210,6 +210,65 @@ The Swagger document's `info.version` is sourced from the [`VERSION`](VERSION) f
 
 To disable: set `Swagger.Enabled` to `false` in `appsettings.json` (dev) or `config.json` (prod). That removes both `/swagger` and `/swagger/v1/swagger.json` from the route table — no service registration either.
 
+## Asset Storage
+
+Player photos and country flags live as **files on a shared drive** — not inline in the master state, not on a CDN. Every consumer (the operator UI, the Wasp3D scenes, ad-hoc graphics tools) reads from the same files. Single source of truth.
+
+### Why it works this way
+
+Pre-this-design, `Player.Photo` carried a `data:image/jpeg;base64,...` data URL. Every API response (`/api/state`, `/api/match/{id}`) re-emitted hundreds of KB of image bytes per player; a tournament with 16 doubles teams pushed `/api/state` over a megabyte per request. The master JSON file ballooned in lockstep.
+
+Wasp3D scenes already bound `flagPath` / `photoPath` strings and read the files from the network drive. The web UI is now the same shape: `/api/asset/{photo,flag}/{filename}` is a thin proxy that streams the file off disk. The master state's `Player.Photo` field is kept for backwards compatibility with the JSON shape but is **always empty in new data** — the file is the source of truth.
+
+### The proxy endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/asset/photo/{filename}` | Stream a player photo. Filename convention: `<playerId>.{Extension}` (default `.jpg`). |
+| `GET /api/asset/flag/{filename}` | Stream a country flag. Filename convention: `<CountryName>.{Extension}` (default `.png`). |
+| `POST /api/asset/photo/{playerId}` | Upload bytes from the operator UI's photo picker. Body is the raw image bytes. 5 MB cap. |
+
+All three live under the `Assets` Swagger tag; full schemas at `/swagger`.
+
+### Resolution chain (read)
+
+1. **Wasp3dPath** — `<Persistence.Assets.Photos.Wasp3dPath>/<filename>` (default `X:\Wasp3D\Textures\Players\`). The mapped network drive shared with the broadcast graphics machine.
+2. **Local cache** — `<OutputDirectory>/<Persistence.Assets.Photos.LocalCachePath>` (default `<output>/photos/`). Used when the shared drive isn't mapped on this machine (dev box, demo laptop, single-operator setup) or when the operator hasn't dropped the file on the shared drive yet.
+3. **404** if neither location has the file.
+
+Same chain for flags, rooted at `Persistence.Assets.Flags.Wasp3dPath` and `Persistence.Assets.Flags.LocalCachePath`.
+
+### Resolution chain (upload)
+
+`POST /api/asset/photo/{playerId}` writes to **Wasp3dPath first**; on IO failure (drive not mapped, ACLs reject the write) the bytes are written to the **local cache** instead. Either outcome lets the upload succeed from the operator's perspective; both directories will be checked on the next read.
+
+### Migration of legacy inline photos
+
+On every startup `PhotoMigrator` walks every player whose `Photo` field starts with `data:image/`, decodes the base64, writes to the photos directory (Wasp3dPath → local cache fallback), and clears the inline field via a `WithLockAsync` mutation. Logged as `[PhotoMigrator] migrated N inline photo(s) to disk; failed K`. Idempotent — a re-run on already-migrated state is a no-op (the field is empty).
+
+### Frontend pieces
+
+- [`Avatar`](BadmintonTournament.Server/ClientApp/src/components/Avatar.tsx) takes a `src` URL and falls back to a name-initials placeholder via `onError`. Callers in scoring screens compose `/api/asset/photo/${player.id}.jpg`; the form preview in `PlayerInputBlock` uses a transient `data:` URL for the moment between picking and submitting.
+- [`Flag`](BadmintonTournament.Server/ClientApp/src/components/Flag.tsx) tries `/api/asset/flag/{Country Name}.png` first and falls back to `flagcdn.com` only if the local proxy 404s — keeps dev environments without the shared drive functional without dropping the visual.
+- [`uploadPhotoDataUrl`](BadmintonTournament.Server/ClientApp/src/api.ts) and [`uploadInlinePhotos`](BadmintonTournament.Server/ClientApp/src/lib/playerResolver.ts) form the submit-time upload: setup screens collect data URLs into player records during the form session, and at submit time (between `resolvePlayer` and `saveTournament`) every data URL is uploaded to the shared drive and the inline field is cleared.
+
+### Configuration
+
+`appsettings.json` → `Persistence.Assets.Photos`:
+
+```json
+{
+  "Wasp3dPath": "X:\\Wasp3D\\Textures\\Players",
+  "FilenameKey": "id",
+  "Extension": "jpg",
+  "LocalCachePath": "photos"
+}
+```
+
+`Persistence.Assets.Flags` mirrors the same shape with `LocalCachePath: "flags"` and `FilenameKey: "name"`.
+
+The `LocalCachePath` is resolved relative to `OutputDirectory` if it's a relative path; absolute paths and UNC paths pass through unchanged.
+
 ## Wasp3D Flag Paths
 
 Every `/api/wasp/*` endpoint that surfaces a country flag emits a `flagPath` field. The value is a Windows-style file path constructed entirely from `Persistence.Assets.Flags` config — the server never reads or serves the flag image itself; the Wasp3D rendering machine does, off the path it's handed. (Web overlays that want a CDN URL can compose `https://flagcdn.com/w80/<code>.png` from the country code.)

@@ -57,6 +57,23 @@ public sealed class PersistenceOptions
         if (!string.IsNullOrEmpty(Database.ConnectionString)) return Database.ConnectionString!;
         return $"Data Source={ResolveDatabasePath(contentRoot)}";
     }
+
+    public string ResolvePhotosLocalCacheDir(string contentRoot)
+        => ResolveAssetCacheDir(Assets.Photos.LocalCachePath, contentRoot);
+
+    public string ResolveFlagsLocalCacheDir(string contentRoot)
+        => ResolveAssetCacheDir(Assets.Flags.LocalCachePath, contentRoot);
+
+    // Asset local-cache paths resolve relative to OutputDirectory (so the
+    // default "photos" lives at "<output>/photos"). Absolute paths and
+    // UNC paths pass through.
+    private string ResolveAssetCacheDir(string raw, string contentRoot)
+    {
+        if (string.IsNullOrEmpty(raw)) return Path.Combine(ResolveOutputDirectory(contentRoot), "");
+        if (Path.IsPathRooted(raw)) return raw;
+        if (raw.StartsWith(@"\\") || raw.StartsWith("//")) return raw;
+        return Path.GetFullPath(Path.Combine(ResolveOutputDirectory(contentRoot), raw));
+    }
 }
 
 public sealed class DatabaseOptions
@@ -84,6 +101,13 @@ public sealed class FlagsOptions
     public string Wasp3dPath { get; set; } = @"X:\Wasp3D\Textures\Flags";
     public string FilenameKey { get; set; } = "name";
     public string Extension { get; set; } = "png";
+
+    // Local fallback used by /api/asset/flag/{name} when the configured
+    // Wasp3dPath isn't reachable (e.g. shared drive not mapped on this
+    // machine). Resolved relative to OutputDirectory at startup. Reads
+    // try Wasp3dPath first then this path; writes try Wasp3dPath first
+    // and fall back here when Wasp3dPath is not writable.
+    public string LocalCachePath { get; set; } = "flags";
 }
 
 public sealed class PhotosOptions
@@ -94,4 +118,10 @@ public sealed class PhotosOptions
     public string Wasp3dPath { get; set; } = @"X:\Wasp3D\Textures\Players";
     public string FilenameKey { get; set; } = "id";
     public string Extension { get; set; } = "jpg";
+
+    // Same fallback story as FlagsOptions.LocalCachePath. The startup
+    // photo migration (data-URL -> file) writes here when Wasp3dPath
+    // can't accept writes; the asset GET endpoint reads from here when
+    // Wasp3dPath doesn't have the file.
+    public string LocalCachePath { get; set; } = "photos";
 }

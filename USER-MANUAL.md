@@ -333,6 +333,10 @@ Broadcast graphics overlays (live scoreboard, "next on court" cards, bracket vis
 
 You don't need to do anything to enable this — the endpoints are always live. The graphics team simply points their scenes at `http://<your-ip>:<port>/api/wasp/...` and they get current data on demand.
 
+### Photos and flags are shared
+
+Player photos and country flags are the same files for the web UI and the broadcast graphics — there's no separate "operator copy" and "broadcast copy". The shared-drive paths in `config.json` (default `X:\Wasp3D\Textures\Players\` and `X:\Wasp3D\Textures\Flags\`) are read by both consumers. When you upload a player photo through the web UI, the bytes go to that shared drive; the next time anyone (operator on a tablet, broadcast scene on the rendering machine) loads that player, they see the new photo.
+
 If you're working with a graphics team for the first time, point them at **`WASP3D-INTEGRATION.md`** in the install folder (or in this repo). It's their integration reference and answers every wiring question they're likely to have.
 
 ---
