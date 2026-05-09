@@ -442,7 +442,10 @@ function PlayerStrip({
       <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted">{label}</div>
       {isDoubles ? (
         // For doubles, show each partner on its own tappable line so the
-        // shuttle indicator and override target are unambiguous.
+        // shuttle indicator and override target are unambiguous. The
+        // per-partner names are the player identification on this side
+        // — no separate team-label caption underneath (it was just the
+        // joined partner names, redundant).
         <div className={`flex flex-col items-center ${itemAlign} gap-1`}>
           {players.map((p, i) => {
             const isServing = !!p.id && p.id === servingPlayerId;
@@ -459,13 +462,13 @@ function PlayerStrip({
               </button>
             );
           })}
-          {!teamHasServer && (
-            <div className="font-mono text-[9px] uppercase tracking-widest text-ink-muted mt-0.5">{team?.label}</div>
-          )}
         </div>
       ) : (
-        // Singles — keep the original big team-label rendering, plus the
-        // shuttle indicator inline when this side is serving.
+        // Singles — one big tappable player name (with shuttle indicator
+        // inline when this side is serving). Sourced from the resolved
+        // player record so the data path matches doubles; team.label is
+        // the same string in singles but rendering p.name keeps the
+        // intent ("player name", not "team label") consistent.
         <button
           type="button"
           onClick={() => players[0]?.id && onPickServer(players[0].id)}
@@ -474,7 +477,7 @@ function PlayerStrip({
         >
           {teamHasServer && <ShuttleIcon size={18} className="text-accent" />}
           <span className="font-display text-xl md:text-3xl font-semibold leading-tight break-words text-center">
-            {team?.label}
+            {players[0]?.name || 'Player'}
           </span>
         </button>
       )}
