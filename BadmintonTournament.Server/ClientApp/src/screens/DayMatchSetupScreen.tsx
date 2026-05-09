@@ -136,12 +136,15 @@ export function DayMatchSetupScreen({
 
   return (
     <div className="max-w-3xl mx-auto px-6 md:px-10 py-8 md:py-12">
-      <button
-        onClick={onCancel}
-        className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest mb-8 hover:text-live"
-      >
-        <ChevronLeft className="w-4 h-4" /> Back
-      </button>
+      <header className="flex items-center justify-between gap-3 mb-8">
+        <button
+          onClick={onCancel}
+          className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live"
+        >
+          <ChevronLeft className="w-4 h-4" /> Back
+        </button>
+        <LiveIndicator status={liveStatus} />
+      </header>
 
       <h1 className="font-display text-5xl md:text-7xl font-black leading-[0.9] mb-2">
         Quick<br />
@@ -207,9 +210,6 @@ export function DayMatchSetupScreen({
         >
           <Zap className="w-5 h-5" /> Start Scoring
         </button>
-        <footer className="mt-8 flex justify-end">
-          <LiveIndicator status={liveStatus} />
-        </footer>
       </div>
     </div>
   );

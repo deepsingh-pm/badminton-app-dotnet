@@ -168,12 +168,15 @@ export function TournamentScreen({ id, state, liveStatus, onBack, onScore }: Pro
 
   return (
     <div className="max-w-6xl mx-auto px-5 md:px-10 py-8 md:py-10">
-      <button
-        onClick={onBack}
-        className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest mb-6 hover:text-live"
-      >
-        <ChevronLeft className="w-4 h-4" /> Back to Home
-      </button>
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest hover:text-live"
+        >
+          <ChevronLeft className="w-4 h-4" /> Back to Home
+        </button>
+        <LiveIndicator status={liveStatus} />
+      </div>
 
       <header className="border-b-2 border-ink pb-6 mb-6">
         <div className="flex items-start justify-between gap-3 mb-2">
@@ -231,10 +234,6 @@ export function TournamentScreen({ id, state, liveStatus, onBack, onScore }: Pro
       {tab === 'groups' && <GroupsView t={t} onScore={onScore} />}
       {tab === 'bracket' && <BracketView t={t} onScore={onScore} />}
       {tab === 'matches' && <MatchesView t={t} onScore={onScore} />}
-
-      <footer className="mt-12 flex justify-end">
-        <LiveIndicator status={liveStatus} />
-      </footer>
     </div>
   );
 }

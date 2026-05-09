@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ConnectionBanner, bannerModeFor, isReconnectTransition } from './components/ConnectionBanner';
 import { DayMatchSetupScreen } from './screens/DayMatchSetupScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ScoringScreen } from './screens/ScoringScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { TournamentScreen } from './screens/TournamentScreen';
 import { deleteTournament, loadState } from './lib/storage';
-import { useHubConnection, useHubEvents, type HubEventName, type LiveStatus } from './realtime';
+import { useHubConnection, useHubEvents, type HubEventName } from './realtime';
 import type { MasterState } from './types';
 import type { View } from './view';
 
@@ -45,33 +44,19 @@ export default function App() {
     void refetch();
   }, [refetch]);
 
-  // Connection-banner state. Tracks the previous liveStatus so we can
-  // detect offline → live transitions (hub auto-reconnect succeeded, or
-  // a manual reload reconnected the SignalR client) and:
-  //   1. Show the green "Reconnected — syncing…" banner for ~3 seconds
-  //      so the operator sees an explicit acknowledgement.
-  //   2. Trigger an /api/state refetch — the hub-event refetches we
-  //      missed during the outage are gone, so we resync from a fresh
-  //      snapshot rather than relying on broadcasts that already fired.
-  const prevLiveStatusRef = useRef<LiveStatus | null>(null);
-  const [recentlyReconnected, setRecentlyReconnected] = useState(false);
+  // Snapshot resync after any non-live → live transition. Hub events
+  // emitted during the outage are gone (SignalR doesn't replay them),
+  // so we pull a fresh /api/state to recover whatever we missed. No
+  // user-visible toast — the LiveIndicator's transition back to LIVE
+  // is the operator-visible signal.
+  const prevLiveStatusRef = useRef<string | null>(null);
   useEffect(() => {
     const prev = prevLiveStatusRef.current;
-    if (isReconnectTransition(prev, liveStatus)) {
-      setRecentlyReconnected(true);
+    if (prev !== null && prev !== 'live' && liveStatus === 'live') {
       void refetch();
-      const t = window.setTimeout(() => setRecentlyReconnected(false), 3000);
-      prevLiveStatusRef.current = liveStatus;
-      return () => window.clearTimeout(t);
     }
     prevLiveStatusRef.current = liveStatus;
-    // If we drop back to offline / connecting while the reconnected
-    // toast is still up, clear it — current reality wins over the
-    // stale acknowledgement.
-    if (liveStatus !== 'live' && recentlyReconnected) setRecentlyReconnected(false);
-  }, [liveStatus, refetch, recentlyReconnected]);
-
-  const bannerMode = bannerModeFor(liveStatus, recentlyReconnected);
+  }, [liveStatus, refetch]);
 
   // Refresh on focus — handy if the network dropped while the tab was
   // backgrounded; we'd be stuck on stale data otherwise.
@@ -97,10 +82,6 @@ export default function App() {
   return (
     <div className="font-body min-h-screen w-full text-ink bg-bg no-tap relative">
       <div className="grain absolute inset-0 pointer-events-none opacity-60" />
-      {/* Connection banner is rendered above the grain layer so the
-          full-width red warning is unmistakable mid-match. Sticky-top
-          inside this wrapper so it stays visible while content scrolls. */}
-      <ConnectionBanner mode={bannerMode} />
       <div className="relative">
         {view.name === 'home' && (
           <HomeScreen

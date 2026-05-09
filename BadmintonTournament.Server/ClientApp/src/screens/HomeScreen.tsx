@@ -38,6 +38,7 @@ export function HomeScreen({ state, liveStatus, onNew, onNewDayMatch, onOpen, on
             {fmtDate(Date.now())} · Court Side
           </div>
           <div className="flex items-center gap-3">
+            <LiveIndicator status={liveStatus} />
             <button
               type="button"
               onClick={() => setShowDefaults(true)}
@@ -172,11 +173,6 @@ export function HomeScreen({ state, liveStatus, onNew, onNewDayMatch, onOpen, on
           </ul>
         )}
       </section>
-
-      <footer className="mt-16 pt-6 border-t border-ink/20 font-mono text-[10px] uppercase tracking-[0.25em] text-ink-muted flex flex-wrap items-center justify-between gap-2">
-        <span>BWF Rally Scoring · 21 pts · Best of 3</span>
-        <LiveIndicator status={liveStatus} />
-      </footer>
 
       {showDefaults && (
         <DefaultsPanel
