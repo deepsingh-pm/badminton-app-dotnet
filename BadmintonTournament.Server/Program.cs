@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BadmintonTournament.Server.Persistence;
 using BadmintonTournament.Server.Realtime;
+using Microsoft.OpenApi.Models;
 
 // Production env detection has to happen BEFORE WebApplication.CreateBuilder
 // because ContentRootPath / WebRootPath are baked into the host at build
@@ -41,10 +42,62 @@ if (builder.Environment.IsProduction())
     builder.WebHost.UseUrls($"http://{host}:{port}");
 }
 
-builder.Services.AddOpenApi();
-
 builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
 builder.Services.AddSingleton<MasterStateRepository>();
+
+// ---------- Swagger / OpenAPI ----------
+// Enabled by default in every environment so the graphics team and
+// operators can browse the live API without external tooling. The
+// "Swagger:Enabled" config key (appsettings.json + config.json overlay)
+// gates BOTH service registration and middleware — flipping it off
+// removes /swagger and /swagger/v1/swagger.json from the route table
+// entirely.
+var swaggerEnabled = builder.Configuration.GetValue<bool?>("Swagger:Enabled") ?? true;
+if (swaggerEnabled)
+{
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen(options =>
+    {
+        // Resolve VERSION across all the places it can land:
+        //   * ContentRootPath/VERSION  — set by dotnet publish (the file
+        //     is linked into the output via the .csproj Content item).
+        //   * AppContext.BaseDirectory/VERSION — bin/Debug/net10.0/.
+        //     This is where `dotnet run` from the project folder looks
+        //     after the build copies it in.
+        //   * ContentRootPath/../VERSION — repo-root location used by
+        //     `dotnet run` when ContentRootPath is the project source
+        //     directory (Development).
+        // Falls back to "dev" if none exist (e.g. the file was never
+        // copied for whatever reason).
+        var candidates = new[]
+        {
+            Path.Combine(builder.Environment.ContentRootPath, "VERSION"),
+            Path.Combine(AppContext.BaseDirectory, "VERSION"),
+            Path.Combine(builder.Environment.ContentRootPath, "..", "VERSION"),
+        };
+        var versionPath = candidates.FirstOrDefault(File.Exists);
+        var version = versionPath is not null
+            ? File.ReadAllText(versionPath).Trim().TrimStart('v', 'V')
+            : "dev";
+
+        options.SwaggerDoc("v1", new OpenApiInfo
+        {
+            Title = "Badminton Tournament API",
+            Version = version,
+            Description =
+                "REST API for the Badminton Tournament scoring app. The /api/* surface " +
+                "powers the React operator UI (live scoring, tournament setup, roster) " +
+                "and is mirrored 1:1 from the v1 Node implementation. Endpoints under " +
+                "/api/wasp/ produce pre-baked Wasp3D scene payloads — flat-ish JSON " +
+                "objects whose fields are bound directly to graphics-overlay scenes " +
+                "(live scoreboards, brackets, group standings, player stat cards). " +
+                "Realtime updates are delivered separately over the SignalR hub at " +
+                "/hubs/events.",
+        });
+    });
+}
+
+// ---------- Persistence + SignalR ----------
 
 builder.Services.AddSignalR().AddJsonProtocol(options =>
 {
@@ -60,12 +113,27 @@ if (builder.Environment.IsDevelopment())
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+if (swaggerEnabled)
 {
-    app.MapOpenApi();
+    // Keep Swagger ahead of static files / SPA fallback so /swagger and
+    // /swagger/v1/swagger.json win against MapFallbackToFile in
+    // production. Default routes:
+    //   GET /swagger/v1/swagger.json   — OpenAPI 3.0 document
+    //   GET /swagger                   — Swagger UI (browseable docs)
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Badminton Tournament API");
+        options.DocumentTitle = "Badminton Tournament API — Swagger";
+    });
 }
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/api/health", () => Results.Ok(new HealthResponse { Status = "ok" }))
+   .WithName("GetHealth")
+   .WithTags("Health")
+   .WithSummary("Liveness probe.")
+   .WithDescription("Returns { status: \"ok\" } while the process is accepting connections. Cheap — does not touch the database.")
+   .Produces<HealthResponse>(StatusCodes.Status200OK);
 
 app.MapStateApi();
 app.MapHub<EventsHub>("/hubs/events");

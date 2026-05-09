@@ -15,23 +15,131 @@ public static class StateApiEndpoints
 {
     public static IEndpointRouteBuilder MapStateApi(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/config", GetConfig);
-        app.MapGet("/api/state", GetState);
-        app.MapGet("/api/match/{id}", GetMatch);
-        app.MapGet("/api/live", GetLive);
-        app.MapPut("/api/tournament/{id}", PutTournament);
-        app.MapDelete("/api/tournament/{id}", DeleteTournament);
-        app.MapPut("/api/player/{id}", PutPlayer);
-        app.MapDelete("/api/player/{id}", DeletePlayer);
-        app.MapPut("/api/meta/defaults", PutMetaDefaults);
+        // ---- Config + read-only state ----
+        app.MapGet("/api/config", GetConfig)
+           .WithName("GetConfig")
+           .WithTags("State")
+           .WithSummary("Server runtime configuration: paths and asset roots.")
+           .WithDescription("Returns the resolved scoring-output directory, the master JSON filename and absolute path, and the Wasp3D asset configuration (flag and photo texture roots, filename keys, extensions). Useful for ops dashboards and the React client's debug panel.")
+           .Produces<ConfigResponse>(StatusCodes.Status200OK);
 
-        // Wasp3D pre-baked scene views — read-only, derived per-request from
-        // master state. No WithLockAsync; just ReadAsync.
-        app.MapGet("/api/wasp/current-match", WaspCurrentMatch);
-        app.MapGet("/api/wasp/upcoming", WaspUpcoming);
-        app.MapGet("/api/wasp/bracket/{tournamentId}", WaspBracket);
-        app.MapGet("/api/wasp/standings/{groupId}", WaspStandings);
-        app.MapGet("/api/wasp/players/{playerId}", WaspPlayer);
+        app.MapGet("/api/state", GetState)
+           .WithName("GetState")
+           .WithTags("State")
+           .WithSummary("Full master state snapshot.")
+           .WithDescription("Returns the entire MasterState — meta (version, defaults, updatedAt), live pointers (currentMatchId, nextMatchId), and the players / tournaments / groups / matches dictionaries. This is what the React client polls on first load and after a SignalR event tells it state has changed.")
+           .Produces<MasterState>(StatusCodes.Status200OK);
+
+        app.MapGet("/api/match/{id}", GetMatch)
+           .WithName("GetMatch")
+           .WithTags("Matches")
+           .WithSummary("Single match by id.")
+           .WithDescription("Returns one fully-precomputed Match (expanded teams, currentGame, gamesWonA/B, complete, winner labels, service tracking). Useful when an overlay or external integration only cares about one match — cheaper than fetching /api/state.")
+           .Produces<Match>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+           .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
+        app.MapGet("/api/live", GetLive)
+           .WithName("GetLive")
+           .WithTags("State")
+           .WithSummary("Current and next match (full or ids only).")
+           .WithDescription("By default returns { currentMatchId, nextMatchId, currentMatch, nextMatch } — the live pair fully expanded. Pass any non-empty ?ids query parameter (e.g. ?ids=1) to get just { currentMatchId, nextMatchId } — cheaper for ticker overlays that only need the pointers.")
+           .Produces<LiveResponse>(StatusCodes.Status200OK);
+
+        // ---- Tournament write surface ----
+        app.MapPut("/api/tournament/{id}", PutTournament)
+           .WithName("PutTournament")
+           .WithTags("Tournaments")
+           .WithSummary("Create or replace a tournament + its groups, matches, and roster additions.")
+           .WithDescription("Idempotent upsert. The url id MUST equal body.tournament.id. Replaces this tournament's groups + matches in full; preserves all other tournaments. body.newPlayers entries fill in roster gaps without overwriting existing player records. Triggers a `tournament` SignalR broadcast (and `live` when the current-match pointer changes).")
+           .Accepts<PutTournamentRequest>("application/json")
+           .Produces<OkResponse>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+        app.MapDelete("/api/tournament/{id}", DeleteTournament)
+           .WithName("DeleteTournament")
+           .WithTags("Tournaments")
+           .WithSummary("Delete a tournament and its groups + matches.")
+           .WithDescription("Players are intentionally preserved — the roster outlives any one tournament. Triggers a `deleted` SignalR broadcast (and `live` when the current-match pointer changes).")
+           .Produces<OkResponse>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+        // ---- Roster write surface ----
+        app.MapPut("/api/player/{id}", PutPlayer)
+           .WithName("PutPlayer")
+           .WithTags("Players")
+           .WithSummary("Create or update one roster player.")
+           .WithDescription("Field-merge semantics: existing fields fill in for omissions in the new payload. country accepts the canonical { code, name } object form (legacy bare-string codes are upgraded on the next read). Triggers a `player` SignalR broadcast.")
+           .Accepts<PlayerInput>("application/json")
+           .Produces<OkResponse>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+        app.MapDelete("/api/player/{id}", DeletePlayer)
+           .WithName("DeletePlayer")
+           .WithTags("Players")
+           .WithSummary("Remove a player from the roster.")
+           .WithDescription("Tournaments that referenced this player keep their denormalized name in Team.PlayerNames, so historical match displays stay readable. Triggers a `player` SignalR broadcast with deleted=true.")
+           .Produces<OkResponse>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+        // ---- Meta ----
+        app.MapPut("/api/meta/defaults", PutMetaDefaults)
+           .WithName("PutMetaDefaults")
+           .WithTags("Meta")
+           .WithSummary("Set the default scoring rules used for new tournaments.")
+           .WithDescription("Validates the rules against BWF-style constraints (pointsToWin in [1,99], pointsCap >= pointsToWin, gamesToWin in {1,2,3}). Existing tournaments keep their own rules — this only changes the defaults the setup screen pre-fills. Triggers a `meta` SignalR broadcast.")
+           .Accepts<Rules>("application/json")
+           .Produces<OkWithDefaultsResponse>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+
+        // ---- Wasp3D scene views ----
+        // Read-only, derived per-request from master state. No WithLockAsync;
+        // just ReadAsync. Each endpoint is sized for one specific Wasp3D
+        // scene type and has flat-ish, scene-bindable JSON. The exact field
+        // schemas are documented in big block comments at the top of
+        // WaspViews.cs — kept there so the canonical contract lives next to
+        // the code that emits it.
+        app.MapGet("/api/wasp/current-match", WaspCurrentMatch)
+           .WithName("WaspCurrentMatch")
+           .WithTags("Wasp3D Views")
+           .WithSummary("Live scoreboard payload for the current match.")
+           .WithDescription("Bound by live scoreboard scenes — players, flags, photos, current/total scores, service indicator, status. Updates as the operator scores; pair with the SignalR `live` and `tournament` events to know when to refetch. Returns { exists: false, ... } when no current match has been set.")
+           .Produces<object>(StatusCodes.Status200OK);
+
+        app.MapGet("/api/wasp/upcoming", WaspUpcoming)
+           .WithName("WaspUpcoming")
+           .WithTags("Wasp3D Views")
+           .WithSummary("Compact list of the next N matches.")
+           .WithDescription("Bound by between-matches \"coming up\" scenes. Default limit 5; ?limit=N clamped to [1, 20]. Each entry carries team labels, country flags, seeds, and player thumbnails — enough to render a card without joining anything.")
+           .Produces<object>(StatusCodes.Status200OK);
+
+        app.MapGet("/api/wasp/bracket/{tournamentId}", WaspBracket)
+           .WithName("WaspBracket")
+           .WithTags("Wasp3D Views")
+           .WithSummary("Knockout bracket for one tournament.")
+           .WithDescription("Bound by bracket scenes during knockouts. Returns { tournamentId, tournamentName, status, hasKnockout, rounds: [{ roundCode, roundLabel, matches: [...] }] }. 404 when the tournament id is unknown.")
+           .Produces<object>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+           .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
+        app.MapGet("/api/wasp/standings/{groupId}", WaspStandings)
+           .WithName("WaspStandings")
+           .WithTags("Wasp3D Views")
+           .WithSummary("Standings table for one group.")
+           .WithDescription("Bound by group-stage standings scenes. Returns the group's table — played, won, lost, games for/against, points for/against — sorted by the same tiebreakers the engine uses to seed the knockout. 404 when the group id is unknown.")
+           .Produces<object>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+           .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
+        app.MapGet("/api/wasp/players/{playerId}", WaspPlayer)
+           .WithName("WaspPlayer")
+           .WithTags("Wasp3D Views")
+           .WithSummary("Player stat card.")
+           .WithDescription("Bound by player profile / stat-card scenes. Returns { playerId, name, country, flagPath, photoPath, matchesPlayed, matchesWon, ... }. 404 when the player id is unknown.")
+           .Produces<object>(StatusCodes.Status200OK)
+           .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+           .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
+
         return app;
     }
 

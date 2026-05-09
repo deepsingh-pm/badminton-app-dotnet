@@ -48,6 +48,32 @@ GET /api/health  ->  { "status": "ok" }
 
 The placeholder `App.tsx` fetches this on mount and displays the result.
 
+## API Reference
+
+The full HTTP surface — state, tournaments, players, matches, live, meta defaults, and the Wasp3D scene views — is documented via Swashbuckle / OpenAPI and served from the running app:
+
+```
+http://localhost:5120/swagger              # browseable Swagger UI
+http://localhost:5120/swagger/v1/swagger.json   # raw OpenAPI 3.0 document
+```
+
+The same routes are wired up in production (default port 3000): `http://localhost:3000/swagger`. Endpoints are grouped into tags — `State`, `Tournaments`, `Players`, `Matches`, `Meta`, `Wasp3D Views`, `Health` — and the `Wasp3D Views` descriptions explain what overlay scenes typically bind to each one.
+
+The Swagger document's `info.version` is sourced from the [VERSION](VERSION) file at the repo root; the file is copied next to the binary on publish.
+
+### Disabling
+
+Swagger UI is enabled by default — convenient for the graphics team and operators on the internal tool, harmless on the public surface (the app binds to 127.0.0.1 by default). To turn it off:
+
+```jsonc
+// appsettings.json (dev) or config.json (prod, next to the .exe)
+{
+  "Swagger": { "Enabled": false }
+}
+```
+
+Flipping that flag removes both `/swagger` and `/swagger/v1/swagger.json` from the route table — no service registration either.
+
 ## Production publish
 
 Produces a self-contained Windows x64 build (the .exe ships with the .NET runtime, the built SPA, and the config template):
